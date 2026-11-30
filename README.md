@@ -24,7 +24,9 @@ A Home Assistant custom integration for the **MeteoSwiss** forecast and measurem
 - **Reads sparingly, and says what it reads**: a forecast file is 30 to 34 MB for all of Switzerland; range requests fetch only the rows of your point, and the integration remembers where they stood, so the next model run is read at the known place instead of searched for. Measured on 2026-11-22: the hourly forecast costs about 0.4 MB per model run (MeteoSwiss publishes one every hour, so about 10 MB a day), the extended hourly values another 0.8 MB per run (about 20 MB a day), the radar 30 to 160 KB per frame depending on how much rain there is (8 to 45 MB a day), the daily forecast alone about 2 MB a day. The very first read, before anything is remembered, costs about 4 MB. The warnings cost what the MeteoAlarm feed weighs, 1.7 MB on a day with 200 alerts in force, read when it changed and at least once an hour. A traffic sensor shows what the entry transferred since midnight; the count is kept over a restart of Home Assistant.
 - **Built for the automation editor**: triggers (rain expected, rain cleared, frost tonight, new run, warning issued, warning cleared), conditions (rain expected, dry, frost expected, warning in force) and ready-made blueprints — no templates needed.
 - **Figures for heating and solar**: heating degree days, daily mean temperature, global radiation and sunshine sums for today and tomorrow, as sensors.
-- **Everyday answers without templates**: laundry weather, frozen windscreen tomorrow morning, cool night after a hot day, watering needed — plus what the air feels like and where the pressure is going.
+- **Everyday answers without templates**: laundry weather, frozen windscreen tomorrow morning, cool night after a hot day, watering needed, a good day to mow — plus what the air feels like and where the pressure is going.
+- **Fog and low stratus from the stations**: whether your station sits in the fog or under low stratus, and between which heights the grey ends — judged from the sunshine of the stations around and above it, with triggers for "fog formed" and "fog cleared".
+- **A weather calendar**: the official warnings and the hot, frosty and very wet days of the forecast as calendar entries (off by default).
 - **Your station's climate**: the normal of the day (1991–2020), yesterday against its normal, the day's records back to the station's first year, the first frost and the first snow of the season.
 - **Rain and frost at a glance**: the next rain as a timestamp, "rain expected" for the coming hours, "frost tonight" for the garden.
 - **Official warnings matched to your place**: the MeteoSwiss warnings (via MeteoAlarm) are tested against your forecast point itself, with a banner on the cards.
@@ -91,6 +93,8 @@ Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Sw
 | `sensor.swiss_meteo_<id>_sunshine_today` / `_tomorrow` | Sunshine hours of the day. |
 | `sensor.swiss_meteo_<id>_precipitation_next_24h` | Precipitation of the coming 24 hours. |
 | `sensor.swiss_meteo_<id>_next_rain` | The first coming hour with rain (0.1 mm or more), as a timestamp, with the amount and the hours until then as attributes. |
+| `sensor.swiss_meteo_<id>_today_precipitation_probability` / `_tomorrow_precipitation_probability` | The highest chance of rain of the day's hours, in percent. |
+| `sensor.swiss_meteo_<id>_today_max_gust` / `_tomorrow_max_gust` | The strongest gust still to come today (hours that have passed do not count) and tomorrow's strongest, in km/h, with the hour as the attribute `at`. |
 | `binary_sensor.swiss_meteo_<id>_rain_expected` | On when rain is forecast for one of the next six hours. Attributes: next rain, amount in 6 and 24 hours. |
 | `binary_sensor.swiss_meteo_<id>_strong_wind_expected` | On when the hourly forecast has gusts at or above your threshold (60 km/h by default, set in the Configure dialog) within the next six hours; the peak and its hour as attributes. For blinds and awnings. |
 | `binary_sensor.swiss_meteo_<id>_frost_tonight` | On when the forecast drops to 0 °C or below before 09:00 the next morning, with the minimum and its hour. |
@@ -98,8 +102,11 @@ Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Sw
 | `binary_sensor.swiss_meteo_<id>_frozen_windscreen` | On when the forecast is at 1 °C or below between 04:00 and 08:00 of the coming morning — ice on the windscreen is likely (glass cools below the air temperature). With the minimum and its hour. |
 | `binary_sensor.swiss_meteo_<id>_cool_night` | On when a hot day (25 °C or more) is followed by a cool night (17 °C or less before 09:00): airing at night cools the house. |
 | `binary_sensor.swiss_meteo_<id>_watering_needed` | On when today reaches 20 °C or more and less than 2 mm of rain is forecast for the next 48 hours. It looks ahead only — how much it rained before is not known to it. |
+| `binary_sensor.swiss_meteo_<id>_mowing_weather` | On from March to October while the grass is dry and today still has two dry hours in a row between 10:00 and 20:00 at 10 °C or more. The grass counts as dry when your rain gauge (or weather station) measured no precipitation in the last three hours; without a station the forecast decides alone. Attributes: the window, the dry hours and the rain of the last three hours. |
 | `sensor.swiss_meteo_<id>_apparent_temperature` | What the station's air feels like in the shade, all year: the apparent temperature after Steadman (as the Australian Bureau of Meteorology computes it) from temperature, humidity and wind. |
 | `sensor.swiss_meteo_<id>_pressure_trend` | The change of the station's air pressure over three hours in hPa, with the tendency as an attribute: `rising_fast`, `rising`, `steady` (less than 1 hPa), `falling`, `falling_fast` (3 hPa or more). |
+| `sensor.swiss_meteo_<id>_fog` | **Fog or low stratus at your station**, as an estimate from measurements: `none`, `fog` or `low_stratus`. See [Fog and low stratus](#fog-and-low-stratus). Attributes: the span the top of the layer lies in (`top_min`, `top_max`, in metres), what the verdict rests on and the stations compared. Only with a weather station. |
+| `calendar.swiss_meteo_<id>_calendar` | **Off by default.** A calendar of the weather that matters: the official warnings in force and announced (from their onset to their end), and the days of the forecast that are hot (30 °C or more), bring frost (a low below 0 °C) or heavy rain (20 mm or more). It shows in Home Assistant's calendar and can start automations with the trigger *Calendar event starts*. Enable it under the device's entities. |
 | `sensor.swiss_meteo_<id>_normal_temperature` | **Climate of your station:** the normal mean temperature of today's calendar day over 1991–2020 (all days within a week of it, 15 days by 30 years), with the normal high and low. Needs at least ten years of the period. |
 | `sensor.swiss_meteo_<id>_yesterday_temperature` / `_temperature_anomaly` | Yesterday's measured mean (high, low, precipitation and sunshine as attributes) and how far it was from its normal, in kelvin. Until yesterday's values are published in the morning it is the day before, the `date` attribute tells which. |
 | `sensor.swiss_meteo_<id>_record_high` / `_record_low` | The highest maximum and the lowest minimum ever measured at the station on today's calendar day, with the year — for many stations back to 1864. |
@@ -144,6 +151,19 @@ MeteoSwiss publishes no air quality, no UV index and no pollen *forecast* as ope
 
 **Terms.** The Open-Meteo API is free for non-commercial use; the data are licensed CC BY 4.0. Switching the option off again removes the device and its sensors.
 
+## Fog and low stratus
+
+MeteoSwiss measures neither visibility nor the top of the fog. What the stations do measure tells a good deal, and the sensor `sensor.swiss_meteo_<id>_fog` reads it for your weather station:
+
+- **Fog**: the air at the station is saturated (98 % humidity or more), it has not rained in the last three hours and, by day, the station had no sun in the last hour.
+- **Low stratus** (Hochnebel): by day your station *and its neighbours at about the same height* had no sun for an hour, while a station higher up was in the sun. The grey then ends between the two heights, and the attributes `top_min` and `top_max` give that span — "above 845 m, below 1133 m" tells you whether the walk up the hill ends in the sun.
+
+The neighbours are there for a reason: a single station without sun may stand in the shadow of a mountain under a blue sky, which is common in Alpine valleys in winter. Only when the low stations around agree is the layer taken for real. A cloud deck whose top lies more than 1500 m above the station is an overcast sky, not low stratus. Where no neighbour or no higher station within 40 to 50 km measures sunshine, low stratus is not judged, and a local fog bank that the neighbouring stations do not share goes unnoticed unless your station is in it.
+
+At night there is no sunshine to go by: low stratus found by day is kept while the air stays moist and it does not rain, and fog is told by the saturated air alone. The sunshine is judged while the sun stands at least 12° high — around noon only in December. **All of it is an estimate from point measurements, not an observation.**
+
+What it reads: nothing while your station is in the sun or it is night. While the station is grey by day, the 10-minute files of up to five other stations (two neighbours, three higher ones; 5 to 15 KB each) every twenty minutes — a megabyte or two on a grey day, counted by the traffic sensor. The station list is read once to choose them.
+
 ## Automations
 
 ### Triggers and conditions in the automation editor
@@ -161,10 +181,11 @@ On Home Assistant 2026.10 or newer the integration adds its own entries to the a
 | **Rain approaching** | the radar shows rain reaching the point within about 30 minutes, or rain has started |
 | **Rain started** / **Rain stopped** | the radar shows rain at the point / no longer |
 | **Strong wind expected** / **no longer expected** | gusts at or above your threshold are forecast for the next six hours / not any more |
+| **Fog formed** / **Fog cleared** | the fog sensor finds fog or low stratus at the station / neither any more |
 
 **After an outage.** Home Assistant ignores a change that comes out of "unavailable", which is what an entity shows while MeteoSwiss cannot be reached. These triggers compare with the state before the outage instead: what began in the meantime still fires, and what was already there does not fire a second time; the "cleared", "stopped" and "no longer expected" triggers fire only when their sensor was on before.
 
-On 2026.11 or newer there are also the conditions **Rain is expected**, **No rain is expected**, **Frost is expected tonight**, **A warning is in force**, **It is raining**, **It is not raining**, **Rain is approaching** and **Strong wind is expected**. Each trigger and condition targets the integration's own entities (pick an entity, a device or an area); the usual *for* duration and *trigger when* / *condition passes if* options apply.
+On 2026.11 or newer there are also the conditions **Rain is expected**, **No rain is expected**, **Frost is expected tonight**, **A warning is in force**, **It is raining**, **It is not raining**, **Rain is approaching**, **Strong wind is expected** and **Fog or low stratus**. Each trigger and condition targets the integration's own entities (pick an entity, a device or an area); the usual *for* duration and *trigger when* / *condition passes if* options apply.
 
 ```yaml
 triggers:

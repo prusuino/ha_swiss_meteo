@@ -29,3 +29,8 @@ ignore = [
 strict = true
 implicit_reexport = true
 enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]
+
+# astral (the sun's position, a library Home Assistant brings along) ships no type hints.
+[[tool.mypy.overrides]]
+module = "astral.*"
+ignore_missing_imports = true

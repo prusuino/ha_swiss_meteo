@@ -74,3 +74,17 @@ strong_wind_expected:
 strong_wind_cleared:
   fields: *trigger_common_fields
   target: *warning_target
+
+.fog_target: &fog_target
+  entity:
+    - integration: swiss_meteo
+      domain: sensor
+      device_class: enum
+
+fog_formed:
+  fields: *trigger_common_fields
+  target: *fog_target
+
+fog_cleared:
+  fields: *trigger_common_fields
+  target: *fog_target

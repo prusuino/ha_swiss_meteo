@@ -233,6 +233,30 @@
           "name": "Pendant au moins"
         }
       }
+    },
+    "fog_formed": {
+      "name": "Brouillard formé",
+      "description": "Se déclenche lorsque le capteur de brouillard constate du brouillard ou du stratus bas à la station.",
+      "fields": {
+        "behavior": {
+          "name": "Déclencher quand"
+        },
+        "for": {
+          "name": "Pendant au moins"
+        }
+      }
+    },
+    "fog_cleared": {
+      "name": "Brouillard dissipé",
+      "description": "Se déclenche lorsque le capteur de brouillard ne constate plus ni brouillard ni stratus bas.",
+      "fields": {
+        "behavior": {
+          "name": "Déclencher quand"
+        },
+        "for": {
+          "name": "Pendant au moins"
+        }
+      }
     }
   },
   "conditions": {
@@ -323,6 +347,18 @@
     "is_strong_wind_expected": {
       "name": "Du vent fort est attendu",
       "description": "Est vraie tant que des rafales au moins égales au seuil configuré sont prévues pour les six prochaines heures.",
+      "fields": {
+        "behavior": {
+          "name": "Condition remplie si"
+        },
+        "for": {
+          "name": "Pendant au moins"
+        }
+      }
+    },
+    "is_foggy": {
+      "name": "Brouillard ou stratus bas",
+      "description": "Vérifie que le capteur de brouillard constate du brouillard ou du stratus bas à la station.",
       "fields": {
         "behavior": {
           "name": "Condition remplie si"
@@ -712,6 +748,26 @@
       },
       "month_precipitation": {
         "name": "Précipitations du mois en cours"
+      },
+      "today_precipitation_probability": {
+        "name": "Probabilité de pluie aujourd'hui"
+      },
+      "tomorrow_precipitation_probability": {
+        "name": "Probabilité de pluie demain"
+      },
+      "today_max_gust": {
+        "name": "Rafale maximale aujourd'hui"
+      },
+      "tomorrow_max_gust": {
+        "name": "Rafale maximale demain"
+      },
+      "fog": {
+        "name": "Brouillard",
+        "state": {
+          "none": "Aucun",
+          "fog": "Brouillard",
+          "low_stratus": "Stratus bas"
+        }
       }
     },
     "binary_sensor": {
@@ -744,11 +800,19 @@
       },
       "watering_needed": {
         "name": "Arrosage nécessaire"
+      },
+      "mowing_weather": {
+        "name": "Temps à tondre"
       }
     },
     "image": {
       "radar_image": {
         "name": "Image radar"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Calendrier"
       }
     }
   },

@@ -20,13 +20,17 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import ATTRIBUTION, ATTRIBUTION_WARNINGS, CONF_GUST_THRESHOLD, DEFAULT_GUST_THRESHOLD, DOMAIN
-from .coordinator import EntryData, ForecastCoordinator
+from .coordinator import EntryData, ForecastCoordinator, StationCoordinator
 from .derived import (
     COOL_NIGHT_MAX,
     DRYING_HOURS,
     DRYING_MAX_PROBABILITY,
     DRYING_MIN_TEMPERATURE,
     HOT_DAY_MIN,
+    MOWING_FROM_HOUR,
+    MOWING_HOURS,
+    MOWING_MIN_TEMPERATURE,
+    MOWING_MONTHS,
     RAIN_THRESHOLD_MM,
     WATERING_HOURS,
     WATERING_MAX_RAIN,
@@ -36,6 +40,7 @@ from .derived import (
     drying_window,
     max_gust,
     morning_minimum,
+    mowing_window,
     next_rain,
     night_minimum,
     todays_high,
@@ -59,6 +64,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     if data.forecast.hourly_enabled:
         entities += [RainExpectedSensor(hass, entry, data.forecast), FrostTonightSensor(hass, entry, data.forecast), StrongWindExpectedSensor(hass, entry, data.forecast)]
         entities += [cls(hass, entry, data.forecast) for cls in (LaundryWeatherSensor, FrozenWindscreenSensor, CoolNightSensor, WateringNeededSensor)]
+        entities.append(MowingWeatherSensor(hass, entry, data.forecast, data.precip or data.station))
     if data.warnings is not None:
         entities.append(WarningActiveSensor(hass, entry, data.warnings))
     if data.radar is not None:
@@ -298,6 +304,49 @@ class LaundryWeatherSensor(_Base):
             "dry_hours": window["hours"] if window else 0,
             "window_start": window["start"] if window else None,
             "window_end": window["end"] if window else None,
+        }
+
+
+class MowingWeatherSensor(_Base):
+    """On from March to October while the grass is dry and today still has
+    two dry hours in a row between 10:00 and 20:00 at 10 °C or more. The
+    grass counts as dry when the entry's rain gauge (or weather station)
+    measured no precipitation in the last three hours; without a station
+    only the forecast decides."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator, gauge: StationCoordinator | None) -> None:
+        super().__init__(hass, entry, coordinator, "mowing_weather")
+        self._gauge = gauge
+
+    def _measured(self) -> float | None:
+        """The rain of the last three hours, while the gauge is fresh."""
+        gauge = self._gauge
+        return gauge.data.rain_3h if gauge is not None and gauge.fresh else None
+
+    @property
+    def is_on(self) -> bool | None:
+        snap = self.coordinator.data
+        if snap is None:
+            return None
+        if not MOWING_MONTHS[0] <= dt_util.now().month <= MOWING_MONTHS[1]:
+            return False
+        window = mowing_window(snap)
+        return bool(window and window["hours"] >= MOWING_HOURS) and not self._measured()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        snap = self.coordinator.data
+        window = mowing_window(snap) if snap else None
+        return {
+            "season": f"{MOWING_MONTHS[0]}-{MOWING_MONTHS[1]}",
+            "required_hours": MOWING_HOURS,
+            "from_hour": MOWING_FROM_HOUR,
+            "max_rain_probability": DRYING_MAX_PROBABILITY,
+            "min_temperature": MOWING_MIN_TEMPERATURE,
+            "dry_hours": window["hours"] if window else 0,
+            "window_start": window["start"] if window else None,
+            "window_end": window["end"] if window else None,
+            "rain_last_3h": self._measured(),
         }
 
 

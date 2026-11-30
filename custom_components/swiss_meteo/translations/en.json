@@ -233,6 +233,30 @@
           "name": "For at least"
         }
       }
+    },
+    "fog_formed": {
+      "name": "Fog formed",
+      "description": "Triggers when the fog sensor finds fog or low stratus at the station.",
+      "fields": {
+        "behavior": {
+          "name": "Trigger when"
+        },
+        "for": {
+          "name": "For at least"
+        }
+      }
+    },
+    "fog_cleared": {
+      "name": "Fog cleared",
+      "description": "Triggers when the fog sensor finds neither fog nor low stratus any more.",
+      "fields": {
+        "behavior": {
+          "name": "Trigger when"
+        },
+        "for": {
+          "name": "For at least"
+        }
+      }
     }
   },
   "conditions": {
@@ -323,6 +347,18 @@
     "is_strong_wind_expected": {
       "name": "Strong wind is expected",
       "description": "Passes while gusts at or above the configured threshold are forecast for the next six hours.",
+      "fields": {
+        "behavior": {
+          "name": "Condition passes if"
+        },
+        "for": {
+          "name": "For at least"
+        }
+      }
+    },
+    "is_foggy": {
+      "name": "Fog or low stratus",
+      "description": "Tests if the fog sensor finds fog or low stratus at the station.",
       "fields": {
         "behavior": {
           "name": "Condition passes if"
@@ -712,6 +748,26 @@
       },
       "month_precipitation": {
         "name": "Month So Far Precipitation"
+      },
+      "today_precipitation_probability": {
+        "name": "Today Rain Probability"
+      },
+      "tomorrow_precipitation_probability": {
+        "name": "Tomorrow Rain Probability"
+      },
+      "today_max_gust": {
+        "name": "Today Strongest Gust"
+      },
+      "tomorrow_max_gust": {
+        "name": "Tomorrow Strongest Gust"
+      },
+      "fog": {
+        "name": "Fog",
+        "state": {
+          "none": "None",
+          "fog": "Fog",
+          "low_stratus": "Low stratus"
+        }
       }
     },
     "binary_sensor": {
@@ -744,11 +800,19 @@
       },
       "watering_needed": {
         "name": "Watering Needed"
+      },
+      "mowing_weather": {
+        "name": "Mowing Weather"
       }
     },
     "image": {
       "radar_image": {
         "name": "Radar Image"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Calendar"
       }
     }
   },

@@ -207,6 +207,21 @@
       },
       "month_precipitation": {
         "default": "mdi:calendar-month-outline"
+      },
+      "today_precipitation_probability": {
+        "default": "mdi:umbrella-outline"
+      },
+      "tomorrow_precipitation_probability": {
+        "default": "mdi:umbrella-outline"
+      },
+      "today_max_gust": {
+        "default": "mdi:weather-windy"
+      },
+      "tomorrow_max_gust": {
+        "default": "mdi:weather-windy"
+      },
+      "fog": {
+        "default": "mdi:weather-fog"
       }
     },
     "binary_sensor": {
@@ -239,6 +254,9 @@
       },
       "watering_needed": {
         "default": "mdi:watering-can-outline"
+      },
+      "mowing_weather": {
+        "default": "mdi:mower"
       }
     },
     "image": {
@@ -280,6 +298,12 @@
     },
     "strong_wind_cleared": {
       "trigger": "mdi:weather-windy-variant"
+    },
+    "fog_formed": {
+      "trigger": "mdi:weather-fog"
+    },
+    "fog_cleared": {
+      "trigger": "mdi:weather-partly-cloudy"
     }
   },
   "conditions": {
@@ -306,6 +330,9 @@
     },
     "is_strong_wind_expected": {
       "condition": "mdi:weather-windy"
+    },
+    "is_foggy": {
+      "condition": "mdi:weather-fog"
     }
   }
 }

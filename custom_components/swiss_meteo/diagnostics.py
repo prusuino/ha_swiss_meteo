@@ -85,7 +85,15 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     warnings = data.warnings if data else None
     radar = data.radar if data else None
     climate = data.climate if data else None
+    fog = data.fog if data else None
     return {
+        "fog": {
+            "enabled": fog is not None,
+            "last_update_success": fog.last_update_success if fog else None,
+            "state": fog.data.state if fog and fog.data else None,
+            "basis": fog.data.basis if fog and fog.data else None,
+            "stations_compared": len(fog.data.stations) if fog and fog.data else None,
+        },
         "radar": {
             "enabled": radar is not None,
             "last_update_success": radar.last_update_success if radar else None,

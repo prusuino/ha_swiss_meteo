@@ -60,3 +60,11 @@ is_strong_wind_expected:
       - integration: swiss_meteo
         domain: binary_sensor
         device_class: safety
+
+is_foggy:
+  fields: *condition_common_fields
+  target:
+    entity:
+      - integration: swiss_meteo
+        domain: sensor
+        device_class: enum

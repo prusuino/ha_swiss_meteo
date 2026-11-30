@@ -14,7 +14,7 @@ from custom_components.swiss_meteo.ogd import StationReading, async_fetch_statio
 
 from .conftest import NOW, make_entry
 from .fakes import FakeSession
-from .feeds import READING, entity, forecast_with, setup_everything, station_reading
+from .feeds import READING, entity, forecast_with, precip_reading, setup_everything, station_reading
 
 
 def state(hass: HomeAssistant, key: str, domain: str = "binary_sensor") -> str:
@@ -96,7 +96,7 @@ async def test_hot_day_cool_night_and_watering(hass: HomeAssistant, setup_integr
 
 async def test_no_everyday_sensors_without_the_hourly_forecast(hass: HomeAssistant, setup_integration) -> None:
     await setup_integration(hourly=False)
-    for key in ("laundry_weather", "frozen_windscreen", "cool_night", "watering_needed"):
+    for key in ("laundry_weather", "frozen_windscreen", "cool_night", "watering_needed", "mowing_weather"):
         assert hass.states.get(entity("binary_sensor", key)) is None
 
 
@@ -112,6 +112,124 @@ async def test_hours_without_values(hass: HomeAssistant, setup_integration) -> N
     assert state(hass, "frozen_windscreen") == "off"
     assert attributes(hass, "frozen_windscreen")["morning_minimum"] is None
     assert state(hass, "watering_needed") == "off"
+
+
+# --- mowing ------------------------------------------------------------------
+
+MOWING_SEASON = "custom_components.swiss_meteo.binary_sensor.MOWING_MONTHS"
+WARM = {"tre200h0": dict.fromkeys(range(12), 14.0)}  # 14 °C from 10:00 to 22:00
+
+
+async def test_mowing_weather_in_season(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    fake_forecast[1].side_effect = forecast_with(WARM)
+    with patch(MOWING_SEASON, (1, 12)):
+        await setup_integration()
+        # no station: the forecast decides alone
+        assert state(hass, "mowing_weather") == "on"
+        mowing = attributes(hass, "mowing_weather")
+        assert (mowing["dry_hours"], mowing["required_hours"], mowing["from_hour"]) == (9, 2, 10)
+        assert (mowing["window_start"], mowing["window_end"]) == ("2026-11-08T11:00:00+01:00", "2026-11-08T20:00:00+01:00")
+        assert mowing["rain_last_3h"] is None and mowing["min_temperature"] == 10.0
+
+
+async def test_no_mowing_out_of_season_or_in_the_cold(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    fake_forecast[1].side_effect = forecast_with(WARM)
+    await setup_integration()
+    assert state(hass, "mowing_weather") == "off"  # November
+    assert attributes(hass, "mowing_weather")["dry_hours"] == 9
+    assert attributes(hass, "mowing_weather")["season"] == "3-10"
+
+
+async def test_mowing_needs_warm_dry_hours(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    # 5 °C all day: dry, but too cold
+    with patch(MOWING_SEASON, (1, 12)):
+        await setup_integration()
+        assert state(hass, "mowing_weather") == "off"
+        assert attributes(hass, "mowing_weather")["dry_hours"] == 0
+
+
+async def test_wet_grass_is_not_mown(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    fake_forecast[1].side_effect = forecast_with(WARM)
+    reading = station_reading()
+    reading.rain_3h = 0.6
+    with patch(MOWING_SEASON, (1, 12)):
+        entry = await setup_everything(hass, setup_integration, reading=reading)
+        assert state(hass, "mowing_weather") == "off"
+        assert attributes(hass, "mowing_weather")["rain_last_3h"] == 0.6
+        # three dry hours later
+        entry.runtime_data.station.data.rain_3h = 0.0
+        entry.runtime_data.forecast.async_update_listeners()
+        await hass.async_block_till_done()
+        assert state(hass, "mowing_weather") == "on"
+        assert attributes(hass, "mowing_weather")["rain_last_3h"] == 0.0
+
+
+async def test_a_silent_gauge_does_not_decide(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    fake_forecast[1].side_effect = forecast_with(WARM)
+    old = station_reading(minutes_old=120)
+    old.rain_3h = 4.0
+    with patch(MOWING_SEASON, (1, 12)):
+        await setup_everything(hass, setup_integration, reading=old)
+        assert state(hass, "mowing_weather") == "on"
+        assert attributes(hass, "mowing_weather")["rain_last_3h"] is None
+
+
+async def test_the_rain_gauge_measures_for_the_mowing(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    fake_forecast[1].side_effect = forecast_with(WARM)
+    wet = precip_reading()
+    wet.rain_3h = 1.4
+    with patch(MOWING_SEASON, (1, 12)):
+        await setup_everything(hass, setup_integration, precip=wet, precip_station="WAG")
+        assert state(hass, "mowing_weather") == "off"
+        assert attributes(hass, "mowing_weather")["rain_last_3h"] == 1.4
+
+
+async def test_rain_of_the_last_three_hours_comes_from_the_file() -> None:
+    body = (
+        "station_abbr;reference_timestamp;tre200s0;rre150z0\n"
+        "BER;08.11.2026 07:20;4.1;5.0\n"   # three hours before the newest row: not counted
+        "BER;08.11.2026 07:30;4.1;0.2\n"
+        "BER;08.11.2026 09:00;5.0;\n"      # no value
+        "BER;bad;5.0;9.0\n"
+        "BER;08.11.2026 10:10;6.0;0.3\n"
+        "BER;08.11.2026 10:20;6.1;0.0\n"
+    ).encode("latin-1")
+    reading = await async_fetch_station_reading(FakeSession({station_now_url("BER"): body}), "BER")
+    assert reading.rain_3h == 0.5
+    # a station that measures no precipitation
+    dry = b"station_abbr;reference_timestamp;tre200s0\nBER;08.11.2026 10:20;6.1\n"
+    assert (await async_fetch_station_reading(FakeSession({station_now_url("BER"): dry}), "BER")).rain_3h is None
+
+
+# --- the day in numbers --------------------------------------------------------
+
+
+async def test_rain_probability_and_strongest_gust(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    # hour 5 is 15:00 today, hour 20 is 06:00 tomorrow; the gust at 10:00 has passed
+    fake_forecast[1].side_effect = forecast_with({"rp0003i0": {5: 70.0, 20: 40.0}, "fu3010h1": {0: 90.0, 3: 55.0, 30: 80.0}})
+    await setup_integration()
+    assert state(hass, "today_precipitation_probability", "sensor") == "70.0"
+    assert state(hass, "tomorrow_precipitation_probability", "sensor") == "40.0"
+    assert state(hass, "today_max_gust", "sensor") == "55.0"
+    assert attributes(hass, "today_max_gust", "sensor")["at"] == "2026-11-08T13:00:00+01:00"
+    assert state(hass, "tomorrow_max_gust", "sensor") == "80.0"
+    assert attributes(hass, "tomorrow_max_gust", "sensor")["at"] == "2026-11-09T16:00:00+01:00"
+    assert attributes(hass, "today_precipitation_probability", "sensor")["unit_of_measurement"] == "%"
+
+
+async def test_the_day_in_numbers_without_the_hourly_forecast(hass: HomeAssistant, setup_integration) -> None:
+    entry = await setup_integration(hourly=False)
+    # from the few hourly series read along with the daily forecast
+    assert state(hass, "today_precipitation_probability", "sensor") == "10.0"
+    assert state(hass, "tomorrow_max_gust", "sensor") == "20.0"
+    assert hass.states.get(entity("binary_sensor", "mowing_weather")) is None
+    forecast = entry.runtime_data.forecast
+    forecast.data.companions = {}
+    forecast.async_update_listeners()
+    await hass.async_block_till_done()
+    assert state(hass, "today_precipitation_probability", "sensor") == "unknown"
+    assert state(hass, "today_max_gust", "sensor") == "unknown"
+    assert attributes(hass, "today_max_gust", "sensor")["at"] is None
 
 
 # --- from the station ----------------------------------------------------------

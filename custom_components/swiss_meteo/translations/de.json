@@ -233,6 +233,30 @@
           "name": "Für mindestens"
         }
       }
+    },
+    "fog_formed": {
+      "name": "Nebel hat sich gebildet",
+      "description": "Löst aus, wenn der Nebel-Sensor an der Station Nebel oder Hochnebel feststellt.",
+      "fields": {
+        "behavior": {
+          "name": "Auslösen wenn"
+        },
+        "for": {
+          "name": "Für mindestens"
+        }
+      }
+    },
+    "fog_cleared": {
+      "name": "Nebel hat sich aufgelöst",
+      "description": "Löst aus, wenn der Nebel-Sensor weder Nebel noch Hochnebel mehr feststellt.",
+      "fields": {
+        "behavior": {
+          "name": "Auslösen wenn"
+        },
+        "for": {
+          "name": "Für mindestens"
+        }
+      }
     }
   },
   "conditions": {
@@ -323,6 +347,18 @@
     "is_strong_wind_expected": {
       "name": "Starkwind wird erwartet",
       "description": "Trifft zu, solange in den nächsten sechs Stunden Böen ab der eingestellten Schwelle vorhergesagt sind.",
+      "fields": {
+        "behavior": {
+          "name": "Bedingung erfüllt wenn"
+        },
+        "for": {
+          "name": "Für mindestens"
+        }
+      }
+    },
+    "is_foggy": {
+      "name": "Nebel oder Hochnebel",
+      "description": "Prüft, ob der Nebel-Sensor an der Station Nebel oder Hochnebel feststellt.",
       "fields": {
         "behavior": {
           "name": "Bedingung erfüllt wenn"
@@ -712,6 +748,26 @@
       },
       "month_precipitation": {
         "name": "Monatsniederschlag bisher"
+      },
+      "today_precipitation_probability": {
+        "name": "Heute Regenwahrscheinlichkeit"
+      },
+      "tomorrow_precipitation_probability": {
+        "name": "Morgen Regenwahrscheinlichkeit"
+      },
+      "today_max_gust": {
+        "name": "Heute stärkste Böe"
+      },
+      "tomorrow_max_gust": {
+        "name": "Morgen stärkste Böe"
+      },
+      "fog": {
+        "name": "Nebel",
+        "state": {
+          "none": "Kein Nebel",
+          "fog": "Nebel",
+          "low_stratus": "Hochnebel"
+        }
       }
     },
     "binary_sensor": {
@@ -744,11 +800,19 @@
       },
       "watering_needed": {
         "name": "Giessen nötig"
+      },
+      "mowing_weather": {
+        "name": "Mähwetter"
       }
     },
     "image": {
       "radar_image": {
         "name": "Radarbild"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Kalender"
       }
     }
   },

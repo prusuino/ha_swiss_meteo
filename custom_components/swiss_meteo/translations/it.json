@@ -233,6 +233,30 @@
           "name": "Per almeno"
         }
       }
+    },
+    "fog_formed": {
+      "name": "Nebbia formata",
+      "description": "Si attiva quando il sensore della nebbia rileva nebbia o nebbia alta alla stazione.",
+      "fields": {
+        "behavior": {
+          "name": "Attiva quando"
+        },
+        "for": {
+          "name": "Per almeno"
+        }
+      }
+    },
+    "fog_cleared": {
+      "name": "Nebbia dissolta",
+      "description": "Si attiva quando il sensore della nebbia non rileva più né nebbia né nebbia alta.",
+      "fields": {
+        "behavior": {
+          "name": "Attiva quando"
+        },
+        "for": {
+          "name": "Per almeno"
+        }
+      }
     }
   },
   "conditions": {
@@ -323,6 +347,18 @@
     "is_strong_wind_expected": {
       "name": "È previsto vento forte",
       "description": "È vera finché nelle prossime sei ore sono previste raffiche pari o superiori alla soglia impostata.",
+      "fields": {
+        "behavior": {
+          "name": "Condizione soddisfatta se"
+        },
+        "for": {
+          "name": "Per almeno"
+        }
+      }
+    },
+    "is_foggy": {
+      "name": "Nebbia o nebbia alta",
+      "description": "Verifica che il sensore della nebbia rilevi nebbia o nebbia alta alla stazione.",
       "fields": {
         "behavior": {
           "name": "Condizione soddisfatta se"
@@ -712,6 +748,26 @@
       },
       "month_precipitation": {
         "name": "Precipitazioni del mese finora"
+      },
+      "today_precipitation_probability": {
+        "name": "Probabilità di pioggia oggi"
+      },
+      "tomorrow_precipitation_probability": {
+        "name": "Probabilità di pioggia domani"
+      },
+      "today_max_gust": {
+        "name": "Raffica massima oggi"
+      },
+      "tomorrow_max_gust": {
+        "name": "Raffica massima domani"
+      },
+      "fog": {
+        "name": "Nebbia",
+        "state": {
+          "none": "Nessuna",
+          "fog": "Nebbia",
+          "low_stratus": "Nebbia alta"
+        }
       }
     },
     "binary_sensor": {
@@ -744,11 +800,19 @@
       },
       "watering_needed": {
         "name": "Irrigazione necessaria"
+      },
+      "mowing_weather": {
+        "name": "Tempo da falciare"
       }
     },
     "image": {
       "radar_image": {
         "name": "Immagine radar"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Calendario"
       }
     }
   },

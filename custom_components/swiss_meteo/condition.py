@@ -12,6 +12,7 @@ from homeassistant.components.binary_sensor import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
 )
+from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN, SensorDeviceClass
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -27,6 +28,7 @@ else:
     RAIN_SPECS = {BINARY_SENSOR_DOMAIN: DomainSpec(device_class=BinarySensorDeviceClass.MOISTURE)}
     FROST_SPECS = {BINARY_SENSOR_DOMAIN: DomainSpec(device_class=BinarySensorDeviceClass.COLD)}
     WARN_SPECS = {BINARY_SENSOR_DOMAIN: DomainSpec(device_class=BinarySensorDeviceClass.SAFETY)}
+    FOG_SPECS = {SENSOR_DOMAIN: DomainSpec(device_class=SensorDeviceClass.ENUM)}
 
     def _own_entities(hass: HomeAssistant, entities: set[str], suffix: str | None = None) -> set[str]:
         registry = er.async_get(hass)
@@ -94,6 +96,13 @@ else:
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_strong_wind_expected")
 
+    class _IsFoggy(EntityStateConditionBase):
+        _domain_specs = FOG_SPECS
+        _states = {"fog", "low_stratus"}
+
+        def entity_filter(self, entities: set[str]) -> set[str]:
+            return _own_entities(self._hass, super().entity_filter(entities), "_fog")
+
     CONDITIONS = {
         "is_rain_expected": _IsRainExpected,
         "is_dry": _IsDry,
@@ -103,6 +112,7 @@ else:
         "is_not_raining": _IsNotRaining,
         "is_rain_approaching": _IsRainApproaching,
         "is_strong_wind_expected": _IsStrongWindExpected,
+        "is_foggy": _IsFoggy,
     }
 
 

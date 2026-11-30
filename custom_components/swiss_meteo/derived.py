@@ -176,10 +176,48 @@ WATERING_MAX_RAIN = 2.0
 WATERING_MIN_HIGH = 20.0
 
 
+# Mowing: from March to October, the grass dry (no rain measured in the last
+# three hours, where a station measures it) and two dry hours in a row left
+# between 10:00 (the dew is gone) and 20:00, at 10 °C or more.
+MOWING_MONTHS = (3, 10)
+MOWING_HOURS = 2
+MOWING_FROM_HOUR = 10
+MOWING_MIN_TEMPERATURE = 10.0
+
+
 def drying_window(snap: ForecastSnapshot) -> dict[str, Any] | None:
     """The longest run of dry hours left today between 08:00 and 20:00:
     no precipitation, a low chance of rain and not too cold. None when the
     forecast has no hours left in that part of the day."""
+    return dry_window(snap, 8, DRYING_MIN_TEMPERATURE)
+
+
+def mowing_window(snap: ForecastSnapshot) -> dict[str, Any] | None:
+    """The longest run of dry hours left today between 10:00 and 20:00 at
+    10 °C or more."""
+    return dry_window(snap, MOWING_FROM_HOUR, MOWING_MIN_TEMPERATURE)
+
+
+def rain_probability(snap: ForecastSnapshot, day: date) -> float | None:
+    """The highest chance of rain (%) of a local day's hours in the run."""
+    return day_from_hourly((snap.hourly or snap.companions).get("rp0003i0"), day, max)
+
+
+def strongest_gust(snap: ForecastSnapshot, day: date) -> tuple[datetime, float] | None:
+    """The strongest hourly gust peak (km/h) still to come on a local day:
+    (hour start, km/h). Hours that have passed do not count."""
+    start = hour_floor(dt_util.utcnow())
+    best: tuple[datetime, float] | None = None
+    for ts, v in (snap.hourly or snap.companions).get("fu3010h1") or []:
+        if v is not None and ts >= start and dt_util.as_local(ts).date() == day and (best is None or v > best[1]):
+            best = (ts, v)
+    return best
+
+
+def dry_window(snap: ForecastSnapshot, from_hour: int, min_temperature: float) -> dict[str, Any] | None:
+    """The longest run of dry hours left today between `from_hour` and
+    20:00: no precipitation, a low chance of rain and warm enough. None
+    when the forecast has no hours left in that part of the day."""
     rain = dict(snap.hourly.get("rre150h0") or [])
     prob = dict(snap.hourly.get("rp0003i0") or [])
     temp = dict(snap.hourly.get("tre200h0") or [])
@@ -187,7 +225,7 @@ def drying_window(snap: ForecastSnapshot) -> dict[str, Any] | None:
     hour = hour_floor(dt_util.utcnow())
     hours: list[datetime] = []
     while dt_util.as_local(hour).date() == now.date():
-        if 8 <= dt_util.as_local(hour).hour < 20 and hour in rain:
+        if from_hour <= dt_util.as_local(hour).hour < 20 and hour in rain:
             hours.append(hour)
         hour += timedelta(hours=1)
     if not hours:
@@ -197,7 +235,7 @@ def drying_window(snap: ForecastSnapshot) -> dict[str, Any] | None:
     for h in hours:
         chance, degrees = prob.get(h), temp.get(h)
         dry = (rain.get(h) or 0.0) < RAIN_THRESHOLD_MM and (chance is None or chance <= DRYING_MAX_PROBABILITY)
-        warm = degrees is not None and degrees >= DRYING_MIN_TEMPERATURE
+        warm = degrees is not None and degrees >= min_temperature
         if dry and warm and (not run or h - run[-1] == timedelta(hours=1)):
             run.append(h)
         else:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0 — 2026-11-30
+
+- **New: fog and low stratus at your station.** A new sensor tells whether your weather station sits in the fog or under low stratus (Hochnebel), and between which heights the grey ends. By day it compares the sunshine of your station with stations around and above it: grey here and at the neighbours, sun higher up, means low stratus with its top between the two. Fog is told by saturated air. With the triggers **Fog formed** and **Fog cleared** and the condition **Fog or low stratus**. It is an estimate from measurements, with stated limits — see *Fog and low stratus* in the README. The other stations are read only while yours is grey by day (a megabyte or two on such a day).
+- **New: weather calendar.** The official warnings in force and announced, and the days of the forecast that are hot (30 °C or more), bring frost or heavy rain (20 mm or more), as calendar entries — for the calendar view and for automations (*Calendar event starts*). The entity is off by default; enable it under the device's entities.
+- **New: mowing weather.** A yes/no sensor for March to October: the grass is dry (no rain measured in the last three hours) and two dry hours at 10 °C or more are left today between 10:00 and 20:00.
+- **New: rain probability and strongest gust of the day.** Four sensors: the highest chance of rain today and tomorrow, and the strongest gust still to come today and tomorrow's strongest, with its hour. They work without the hourly forecast as well.
+
 ## 1.10.0 — 2026-11-30
 
 - **Find your place under the name you know.** The place search in the setup and in Reconfigure now finds a place under its name in the other national languages and in English: *Genf*, *Ginevra* or *Geneva* for Genève, *Neuenburg* for Neuchâtel, *Morat* for Murten, *Coira* for Chur, *Sitten* for Sion and about fifty more. Accents are optional (*Geneve*, *Zurich*, *Zuerich*), and Sankt, Saint, San and Santa are read as the list writes them (*Sankt Gallen*, *Saint-Imier*). The place of exactly the typed name is now listed first (Bern before Bernex).

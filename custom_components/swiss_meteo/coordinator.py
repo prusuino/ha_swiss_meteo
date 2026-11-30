@@ -50,6 +50,7 @@ from .ogd import (
 )
 
 if TYPE_CHECKING:
+    from .fog import FogCoordinator
     from .open_meteo import OpenMeteoCoordinator
     from .pollen import PollenCoordinator
     from .meteoalarm import WarningsCoordinator
@@ -331,3 +332,4 @@ class EntryData:
     radar: RadarCoordinator | None = None
     open_meteo: OpenMeteoCoordinator | None = None
     climate: ClimateCoordinator | None = None
+    fog: FogCoordinator | None = None

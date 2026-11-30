@@ -46,6 +46,7 @@ from .const import (
     DATA_BASE,
     DATE_MAJOR_PARAMS,
     FORECAST_META_POINTS_URL,
+    PRECIP_COLUMN,
     PRECIP_STATIONS_META_URL,
     STAC_BASE,
     STATIONS_META_URL,
@@ -261,6 +262,9 @@ def precip_now_url(abbr: str) -> str:
     return f"{DATA_BASE}/{COLLECTION_PRECIP}/{a}/ogd-smn-precip_{a}_t_now.csv"
 
 
+SUNSHINE_COLUMN = "sre000z0"  # sunshine duration of the last ten minutes
+
+
 @dataclass
 class StationReading:
     """The newest 10-minute row of a station."""
@@ -271,11 +275,35 @@ class StationReading:
     # the row three hours before the newest one, when the file reaches that far
     # back (it starts at midnight UTC): what a trend is measured against
     earlier: dict[str, float | None] | None = None
+    # the precipitation of the three hours up to the newest row (mm); None
+    # when the station measures none
+    rain_3h: float | None = None
+    # the sunshine of the hour up to the newest row (minutes); None when the
+    # station measures none
+    sun_1h: float | None = None
 
 
 def _parse_station_timestamp(value: str) -> datetime:
     # "07.11.2026 16:50", UTC
     return datetime.strptime(value.strip(), "%d.%m.%Y %H:%M").replace(tzinfo=UTC)
+
+
+def _recent(rows: list[dict[str, str]], newest: datetime, column: str, hours: int) -> float | None:
+    """The sum of a 10-minute value over the rows of the `hours` hours up
+    to `newest` (the file starts at midnight UTC, so it may hold fewer).
+    None when the station has no such value."""
+    amounts: list[float] = []
+    for row in rows[-6 * hours:]:
+        amount = _float(row.get(column))
+        if amount is None:
+            continue
+        try:
+            when = _parse_station_timestamp(row.get("reference_timestamp") or "")
+        except ValueError:
+            continue
+        if newest - when < timedelta(hours=hours):
+            amounts.append(amount)
+    return round(sum(amounts), 1) if amounts else None
 
 
 async def _async_fetch_reading(session: aiohttp.ClientSession, abbr: str, url: str) -> StationReading:
@@ -291,7 +319,7 @@ async def _async_fetch_reading(session: aiohttp.ClientSession, abbr: str, url: s
     wanted = (ts - timedelta(hours=3)).strftime("%d.%m.%Y %H:%M")
     before = next((r for r in rows if (r.get("reference_timestamp") or "").strip() == wanted), None)
     earlier = {k: _float(v) for k, v in before.items() if k not in ("station_abbr", "reference_timestamp")} if before else None
-    return StationReading(abbr=abbr, timestamp=ts, values=values, earlier=earlier)
+    return StationReading(abbr=abbr, timestamp=ts, values=values, earlier=earlier, rain_3h=_recent(rows, ts, PRECIP_COLUMN, 3), sun_1h=_recent(rows, ts, SUNSHINE_COLUMN, 1))
 
 
 async def async_fetch_station_reading(session: aiohttp.ClientSession, abbr: str) -> StationReading:

@@ -1,7 +1,7 @@
-"""Device texts (name, manufacturer, model) in German, French, Italian
-and English, keyed by the instance language, with English as the
-fallback. They carry the place and the stations, so they are put
-together here; entity names, icons and every other text are in the
+"""Device texts (name, manufacturer, model) and the calendar's entries in
+German, French, Italian and English, keyed by the instance language, with
+English as the fallback. They carry the place, the stations or a value,
+so they are put together here; entity names, icons and every other text are in the
 translation files."""
 from __future__ import annotations
 
@@ -51,6 +51,30 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "{station}, precipitation {precip}",
         "fr": "{station}, précipitations {precip}",
         "it": "{station}, precipitazioni {precip}",
+    },
+    "calendar_hot_day": {
+        "de": "Hitzetag: {value} °C",
+        "en": "Hot day: {value} °C",
+        "fr": "Journée tropicale : {value} °C",
+        "it": "Giornata tropicale: {value} °C",
+    },
+    "calendar_frost": {
+        "de": "Frost: {value} °C",
+        "en": "Frost: {value} °C",
+        "fr": "Gel : {value} °C",
+        "it": "Gelo: {value} °C",
+    },
+    "calendar_heavy_rain": {
+        "de": "Starker Regen: {value} mm",
+        "en": "Heavy rain: {value} mm",
+        "fr": "Fortes pluies : {value} mm",
+        "it": "Forti piogge: {value} mm",
+    },
+    "calendar_source": {
+        "de": "Aus der Lokalprognose von MeteoSchweiz.",
+        "en": "From the MeteoSwiss local forecast.",
+        "fr": "D'après la prévision locale de MétéoSuisse.",
+        "it": "Dalla previsione locale di MeteoSvizzera.",
     },
     "model_pollen": {
         "de": "{station}, Pollen {pollen}",

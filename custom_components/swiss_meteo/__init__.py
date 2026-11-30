@@ -27,6 +27,7 @@ from .const import CONF_OPEN_METEO, CONF_POLLEN_STATION, CONF_PRECIP_STATION, CO
 from .climatology import ClimateCoordinator, climate_store
 from .coordinator import EntryData, ForecastCoordinator, PrecipCoordinator, StationCoordinator, hints_store
 from .device import entry_suffix, open_meteo_identifier
+from .fog import FogCoordinator
 from .frontend import async_serve_frontend
 from .derived import best_window
 from .history import GROUPS, HistoryError, async_import_history
@@ -40,7 +41,7 @@ type SwissMeteoConfigEntry = ConfigEntry[EntryData]
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["weather", "sensor", "binary_sensor", "image"]
+PLATFORMS = ["weather", "sensor", "binary_sensor", "image", "calendar"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 SERVICE_IMPORT_HISTORY = "import_history"
@@ -255,7 +256,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
             if identifier in device.identifiers:
                 devices.async_remove_device(device.id)
 
-    entry.runtime_data = EntryData(forecast=forecast, station=station, precip=precip, pollen=pollen, warnings=warnings, radar=radar, open_meteo=open_meteo, climate=climate)
+    fog: FogCoordinator | None = None
+    if station is not None:
+        # judged from the station's values; other stations are read only when it is grey
+        fog = FogCoordinator(hass, entry, station, _account)
+        await fog.async_refresh()
+
+    entry.runtime_data = EntryData(
+        forecast=forecast, station=station, precip=precip, pollen=pollen, warnings=warnings, radar=radar, open_meteo=open_meteo, climate=climate, fog=fog
+    )
     await async_serve_frontend(hass)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

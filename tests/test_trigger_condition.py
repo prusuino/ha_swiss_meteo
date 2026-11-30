@@ -26,6 +26,8 @@ TRIGGER_ENTITY = {
     "strong_wind_expected": ("binary_sensor", "strong_wind_expected"),
     "strong_wind_cleared": ("binary_sensor", "strong_wind_expected"),
     "new_forecast": ("sensor", "forecast_run"),
+    "fog_formed": ("sensor", "fog"),
+    "fog_cleared": ("sensor", "fog"),
 }
 
 CONDITION_ENTITY = {
@@ -37,6 +39,7 @@ CONDITION_ENTITY = {
     "is_frost_expected": ("binary_sensor", "frost_tonight"),
     "is_warning_active": ("binary_sensor", "warning_active"),
     "is_strong_wind_expected": ("binary_sensor", "strong_wind_expected"),
+    "is_foggy": ("sensor", "fog"),
 }
 
 # Entities of other integrations with the same device classes, as an area
@@ -46,6 +49,7 @@ FOREIGN = (
     ("binary_sensor", "cold", "freezer_frost"),
     ("binary_sensor", "safety", "smoke_warning_active"),
     ("sensor", "timestamp", "backup_forecast_run"),
+    ("sensor", "enum", "washer_fog"),
 )
 
 

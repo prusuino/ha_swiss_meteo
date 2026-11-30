@@ -1,5 +1,6 @@
 """Triggers for Swiss Meteo in the automation editor: rain expected, dry
-again, frost tonight, new forecast run, official warning issued or cleared. Each targets the integration's own
+again, frost tonight, new forecast run, official warning issued or cleared,
+fog formed or cleared. Each targets the integration's own
 entities; a target that expands to other entities (an area, say) is
 narrowed to the ones this integration created.
 
@@ -38,6 +39,7 @@ else:
     FROST_SPECS = {BINARY_SENSOR_DOMAIN: DomainSpec(device_class=BinarySensorDeviceClass.COLD)}
     RUN_SPECS = {SENSOR_DOMAIN: DomainSpec(device_class=SensorDeviceClass.TIMESTAMP)}
     WARN_SPECS = {BINARY_SENSOR_DOMAIN: DomainSpec(device_class=BinarySensorDeviceClass.SAFETY)}
+    FOG_SPECS = {SENSOR_DOMAIN: DomainSpec(device_class=SensorDeviceClass.ENUM)}
 
     def _own_entities(hass: HomeAssistant, entities: set[str], suffix: str | None = None) -> set[str]:
         """Keep only entities created by this integration (and, given a
@@ -117,6 +119,7 @@ else:
 
         _domain_specs = RAIN_SPECS
         _to_states = {STATE_OFF}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_rain_expected")
 
@@ -145,6 +148,7 @@ else:
 
         _domain_specs = RAIN_SPECS
         _to_states = {STATE_OFF}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_raining")
 
@@ -173,6 +177,7 @@ else:
 
         _domain_specs = WARN_SPECS
         _to_states = {STATE_OFF}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_warning_active")
 
@@ -191,8 +196,28 @@ else:
 
         _domain_specs = WARN_SPECS
         _to_states = {STATE_OFF}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_strong_wind_expected")
+
+    class _FogFormed(_AcrossGaps):
+        """Fog or low stratus at the station: the fog sensor leaves "none"."""
+
+        _domain_specs = FOG_SPECS
+        _to_states = {"fog", "low_stratus"}
+        _fire_without_history = True
+
+        def entity_filter(self, entities: set[str]) -> set[str]:
+            return _own_entities(self._hass, super().entity_filter(entities), "_fog")
+
+    class _FogCleared(_AcrossGaps):
+        """Neither fog nor low stratus any more."""
+
+        _domain_specs = FOG_SPECS
+        _to_states = {"none"}
+
+        def entity_filter(self, entities: set[str]) -> set[str]:
+            return _own_entities(self._hass, super().entity_filter(entities), "_fog")
 
     class _NewForecast(EntityTriggerBase):
         """A new forecast run has been read (the run sensor changes).
@@ -234,6 +259,8 @@ else:
         "rain_stopped": _RainStopped,
         "strong_wind_expected": _StrongWindExpected,
         "strong_wind_cleared": _StrongWindCleared,
+        "fog_formed": _FogFormed,
+        "fog_cleared": _FogCleared,
     }
 
 

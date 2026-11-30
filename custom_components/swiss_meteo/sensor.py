@@ -71,8 +71,11 @@ from .derived import (
     hours_covered,
     next_rain,
     pressure_trend,
+    rain_probability,
+    strongest_gust,
     window_sum,
 )
+from .fog import STATES as FOG_STATES, FogCoordinator
 from .forecast import daily_values
 from .meteoalarm import LEVELS as WARNING_LEVELS, WarningsCoordinator
 from .open_meteo import AQI_LEVELS, POLLEN_SPECIES, OpenMeteoCoordinator, aqi_level
@@ -137,6 +140,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         if not data.forecast.hourly_enabled and key not in _DAILY_ONLY_KEYS:
             continue
         entities.append(DerivedSensor(hass, entry, data.forecast, key))
+    if data.fog is not None:
+        entities.append(FogSensor(hass, entry, data.fog))
     if data.pollen is not None:
         for species in SPECIES:
             entities.append(PollenSensor(hass, entry, data.pollen, species))
@@ -261,10 +266,24 @@ _DERIVED_META: dict[str, tuple[SensorDeviceClass | None, str | None, bool]] = {
     "sunshine_tomorrow": (SensorDeviceClass.DURATION, UnitOfTime.HOURS, True),
     "precipitation_next_24h": (SensorDeviceClass.PRECIPITATION, UnitOfPrecipitationDepth.MILLIMETERS, True),
     "next_rain": (SensorDeviceClass.TIMESTAMP, None, True),
+    "today_precipitation_probability": (None, PERCENTAGE, True),
+    "tomorrow_precipitation_probability": (None, PERCENTAGE, True),
+    "today_max_gust": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
+    "tomorrow_max_gust": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
 }
 DERIVED_KEYS = tuple(_DERIVED_META)
-# These work from the daily files alone (mean from high and low).
-_DAILY_ONLY_KEYS = ("today_mean", "tomorrow_mean", "heating_degree_days_today", "heating_degree_days_tomorrow")
+# These work without the hourly forecast: from the daily files (mean from
+# high and low) or from the few hourly series read along with them.
+_DAILY_ONLY_KEYS = (
+    "today_mean",
+    "tomorrow_mean",
+    "heating_degree_days_today",
+    "heating_degree_days_tomorrow",
+    "today_precipitation_probability",
+    "tomorrow_precipitation_probability",
+    "today_max_gust",
+    "tomorrow_max_gust",
+)
 
 
 class DerivedSensor(_Base[ForecastCoordinator]):
@@ -283,7 +302,7 @@ class DerivedSensor(_Base[ForecastCoordinator]):
         self._attr_entity_registry_enabled_default = enabled
         if device_class != SensorDeviceClass.TIMESTAMP:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-            self._attr_suggested_display_precision = 1
+            self._attr_suggested_display_precision = 0 if key.endswith(("_probability", "_max_gust")) else 1
 
     def _day(self) -> date:
         day = dt_util.now().date()
@@ -307,6 +326,11 @@ class DerivedSensor(_Base[ForecastCoordinator]):
             return round(total / 60, 1) if total is not None else None
         if key == "precipitation_next_24h":
             return window_sum(snap.hourly.get("rre150h0"), 24)
+        if key.endswith("_probability"):
+            return rain_probability(snap, self._day())
+        if key.endswith("_max_gust"):
+            peak = strongest_gust(snap, self._day())
+            return peak[1] if peak else None
         if key == "next_rain":
             hit = next_rain(snap)
             return hit[0] if hit else None
@@ -322,6 +346,9 @@ class DerivedSensor(_Base[ForecastCoordinator]):
             return {"threshold": HDD_THRESHOLD, "base": HDD_BASE, "mean_temperature": day_mean(snap, self._day())}
         if key.startswith(("radiation", "sunshine", "today_mean", "tomorrow_mean")):
             return {"hours_in_forecast": hours_covered(snap, self._day())}
+        if key.endswith("_max_gust"):
+            peak = strongest_gust(snap, self._day())
+            return {"at": dt_util.as_local(peak[0]).isoformat() if peak else None}
         if key == "next_rain":
             hit = next_rain(snap)
             if hit is None:
@@ -549,6 +576,36 @@ class PollenForecastSensor(_OpenMeteoBase):
             "today_max": self._day_max(self._series, 0),
             "tomorrow_max": self._day_max(self._series, 1),
             "daily_max": data.daily_max(self._series),
+        }
+
+
+class FogSensor(_Base[FogCoordinator]):
+    """Fog or low stratus at the station, judged from its values and from
+    stations around and above it (see fog.py): none, fog, low_stratus.
+    With low stratus the attributes give the span its top lies in."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(FOG_STATES)
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: FogCoordinator) -> None:
+        super().__init__(hass, entry, coordinator, "fog")
+
+    @property
+    def native_value(self) -> str | None:
+        return self.coordinator.data.state if self.coordinator.data else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        if data is None:
+            return {}
+        return {
+            "basis": data.basis,
+            "top_min": data.top_min,
+            "top_max": data.top_max,
+            "stations": data.stations,
+            "judged": data.judged.isoformat(),
+            "estimate": "from station measurements (sunshine, humidity), not an observation",
         }
 
 
