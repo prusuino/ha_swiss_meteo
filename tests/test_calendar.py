@@ -42,7 +42,7 @@ async def test_forecast_days(hass: HomeAssistant, setup_integration, fake_foreca
     await setup_integration()
     found = await events(hass)
     assert [(item["start"], item["end"], item["summary"]) for item in found] == [
-        ("2026-11-09", "2026-11-10", "Frost: -3 °C"),
+        ("2026-11-09", "2026-11-10", "Frost: -3.4 °C"),
         ("2026-11-10", "2026-11-11", "Hot day: 31 °C"),
         ("2026-11-11", "2026-11-12", "Heavy rain: 25 mm"),
     ]
@@ -50,10 +50,10 @@ async def test_forecast_days(hass: HomeAssistant, setup_integration, fake_foreca
     # nothing is on today: the entity names the next entry
     state = hass.states.get(CALENDAR)
     assert state.state == "off"
-    assert (state.attributes["message"], state.attributes["all_day"]) == ("Frost: -3 °C", True)
+    assert (state.attributes["message"], state.attributes["all_day"]) == ("Frost: -3.4 °C", True)
     assert state.attributes["start_time"] == "2026-11-09 00:00:00"
     # only what the asked span touches
-    assert [item["summary"] for item in await events(hass, days=1)] == ["Frost: -3 °C"]
+    assert [item["summary"] for item in await events(hass, days=1)] == ["Frost: -3.4 °C"]
 
 
 async def test_a_quiet_forecast_has_no_entries(hass: HomeAssistant, setup_integration, all_entities_enabled) -> None:
@@ -67,7 +67,7 @@ async def test_entries_in_the_language_of_the_instance(hass: HomeAssistant, setu
     hass.config.language = "de"
     fake_forecast[1].side_effect = forecast_with(DAYS)
     await setup_integration()
-    assert [item["summary"] for item in await events(hass)] == ["Frost: -3 °C", "Hitzetag: 31 °C", "Starker Regen: 25 mm"]
+    assert [item["summary"] for item in await events(hass)] == ["Frost: -3.4 °C", "Hitzetag: 31 °C", "Starker Regen: 25 mm"]
     assert hass.states.get(CALENDAR).attributes["friendly_name"] == "Wetter Zürich Kalender"
 
 

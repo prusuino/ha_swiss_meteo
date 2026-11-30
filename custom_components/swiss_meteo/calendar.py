@@ -62,7 +62,8 @@ def forecast_events(hass: HomeAssistant, snap: ForecastSnapshot, today: date, ui
                 CalendarEvent(
                     start=day,
                     end=day + timedelta(days=1),
-                    summary=t(f"calendar_{kind}", hass, value=f"{value:.0f}"),
+                    # the frost with its decimal: -0.3 °C is frost, "-0 °C" would not say so
+                    summary=t(f"calendar_{kind}", hass, value=f"{value:.1f}" if kind == "frost" else f"{value:.0f}"),
                     description=source,
                     uid=f"{uid}-{kind}-{day.isoformat()}",
                 )
