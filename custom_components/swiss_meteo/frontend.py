@@ -2,18 +2,20 @@
 
 The files in this integration's frontend/ directory (the card, and the
 weather icons it draws) are made reachable under /swiss_meteo_files/.
-Adding the card as a Lovelace resource is left to the user — the resource
-list is part of the dashboard configuration — and the README shows the
-one-time step."""
+The card file is served with "Cache-Control: no-cache", so the browser
+asks on every page load whether it changed and a new version arrives on
+its own. Adding the card as a Lovelace resource is left to the user — the
+resource list is part of the dashboard configuration — and the README
+shows the one-time step."""
 from __future__ import annotations
 
 import logging
 from pathlib import Path
 
-from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
+from .static_files import async_serve_files
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,7 +26,7 @@ _REGISTERED_FLAG = f"{DOMAIN}_files_served"
 
 
 async def async_serve_frontend(hass: HomeAssistant) -> None:
-    """Register the static path once per Home Assistant run. The flag is
+    """Serve the frontend directory once per Home Assistant run. The flag is
     claimed before the await so two entries setting up at once do not
     register twice, and released if the registration raises."""
     if hass.data.get(_REGISTERED_FLAG):
@@ -33,9 +35,7 @@ async def async_serve_frontend(hass: HomeAssistant) -> None:
     frontend_dir = Path(__file__).parent / "frontend"
     registered = False
     try:
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig(FILES_URL_BASE, str(frontend_dir), cache_headers=False)]
-        )
+        await async_serve_files(hass, FILES_URL_BASE, frontend_dir)
         registered = True
     finally:
         if not registered:

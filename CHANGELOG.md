@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The card updates itself.** The card file is now served so that the browser asks Home Assistant on every page load whether it has changed, and gets a short "not modified" until an update of the integration brings a new one. A new version of the card so arrives on its own, without a hard reload. The resource URL needs no `?v=…`; existing resource entries keep working.
+
 ## 1.11.0 — 2026-11-30
 
 - **New: fog and low stratus at your station.** A new sensor tells whether your weather station sits in the fog or under low stratus (Hochnebel), and between which heights the grey ends. By day it compares the sunshine of your station with stations around and above it: grey here and at the neighbours, sun higher up, means low stratus with its top between the two. Fog is told by saturated air. With the triggers **Fog formed** and **Fog cleared** and the condition **Fog or low stratus**. It is an estimate from measurements, with stated limits — see *Fog and low stratus* in the README. The other stations are read only while yours is grey by day (a megabyte or two on such a day).

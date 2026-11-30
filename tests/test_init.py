@@ -3,7 +3,6 @@ frames for the card."""
 from __future__ import annotations
 
 from datetime import timedelta
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -11,11 +10,12 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
 
 from custom_components.swiss_meteo import async_unload_entry
 from custom_components.swiss_meteo.const import DOMAIN
 from custom_components.swiss_meteo.device import device_info
-from custom_components.swiss_meteo.frontend import _REGISTERED_FLAG, async_serve_frontend
+from custom_components.swiss_meteo.frontend import _REGISTERED_FLAG, CARD_URL, async_serve_frontend
 from custom_components.swiss_meteo.history import GROUPS, HistoryError
 from custom_components.swiss_meteo.meteoalarm import WARNINGS_URL
 from custom_components.swiss_meteo.ogd import OgdError
@@ -114,18 +114,30 @@ async def test_unload_withdraws_the_repair_issues(hass: HomeAssistant, setup_int
 
 
 async def test_card_files_are_served_once(hass: HomeAssistant) -> None:
-    register = AsyncMock(side_effect=RuntimeError("no web server yet"))
-    hass.http = SimpleNamespace(async_register_static_paths=register)
-    with pytest.raises(RuntimeError):
-        await async_serve_frontend(hass)
-    # a failed attempt may be repeated
-    assert _REGISTERED_FLAG not in hass.data
+    serve = AsyncMock(side_effect=RuntimeError("no web server yet"))
+    with patch("custom_components.swiss_meteo.frontend.async_serve_files", serve):
+        with pytest.raises(RuntimeError):
+            await async_serve_frontend(hass)
+        # a failed attempt may be repeated
+        assert _REGISTERED_FLAG not in hass.data
 
-    register.side_effect = None
+        serve.side_effect = None
+        await async_serve_frontend(hass)
+        await async_serve_frontend(hass)
+    assert serve.call_count == 2
+    assert serve.call_args.args[1] == "/swiss_meteo_files"
+
+
+async def test_card_is_checked_for_a_new_version_on_every_load(hass: HomeAssistant, hass_client_no_auth) -> None:
+    assert await async_setup_component(hass, "http", {})
     await async_serve_frontend(hass)
-    await async_serve_frontend(hass)
-    assert register.call_count == 2
-    assert register.call_args.args[0][0].url_path == "/swiss_meteo_files"
+    client = await hass_client_no_auth()
+
+    card = await client.get(CARD_URL)
+    assert card.status == 200
+    assert card.headers["Cache-Control"] == "no-cache"
+    # the icons of the card stay reachable below the same address
+    assert (await client.get("/swiss_meteo_files/icons/clear-day.svg")).status == 200
 
 
 async def test_device_model(hass: HomeAssistant) -> None:
