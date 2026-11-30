@@ -58,6 +58,42 @@ def test_search_by_name() -> None:
     assert search_points(places, "bern") == [BERN, places[0]]
 
 
+def test_search_without_accents_and_under_other_names() -> None:
+    geneva = Point(2, 120100, "Genève", "1201", "GVE", 375.0, 46.2, 6.14)
+    cointrin = Point(1, 7, "Genève / Cointrin", "", "GVE", 411.0, 46.25, 6.13)
+    genolier = Point(2, 127200, "Genolier", "1272", "CGI", 560.0, 46.43, 6.22)
+    st_gallen = Point(2, 900000, "St. Gallen", "9000", "STG", 670.0, 47.42, 9.37)
+    kappel = Point(2, 873500, "St. Gallenkappel", "8735", "STG", 520.0, 47.24, 8.96)
+    st_imier = Point(2, 261000, "St-Imier", "2610", "CHA", 790.0, 47.15, 7.0)
+    sta_maria = Point(2, 753600, "Sta. Maria Val Müstair", "7536", "SMM", 1380.0, 46.6, 10.42)
+    murten = Point(2, 328000, "Murten", "3280", "PAY", 450.0, 46.93, 7.12)
+    points = [*POINTS, geneva, cointrin, genolier, st_gallen, kappel, st_imier, sta_maria, murten]
+    # without the accent, and with ue for the umlaut
+    assert search_points(points, "geneve") == [geneva, cointrin]
+    assert search_points(points, "Zuerich") == [ZURICH]
+    assert search_points(points, "zurich") == [ZURICH]
+    assert search_points(points, "santis") == [SAENTIS]
+    # the name in another national language or in English
+    for name in ("Genf", "Ginevra", "Geneva", "GENF"):
+        assert search_points(points, name) == [geneva, cointrin]
+    assert search_points(points, "Zurigo") == [ZURICH]
+    assert search_points(points, "Berne") == [BERN]
+    assert search_points(points, "Morat") == [murten]
+    assert search_points(points, "1201 Genf") == [geneva]
+    assert search_points(points, "3280 Zurigo") == []
+    # the place of that name comes before the names that only start like it
+    assert search_points(points, "gen") == [geneva, cointrin, genolier]
+    assert search_points(points, "St. Gallen") == [st_gallen, kappel]
+    # saints as they are written out
+    for text in ("Sankt Gallen", "Saint-Gall", "San Gallo", "st gallen"):
+        assert search_points(points, text)[0] == st_gallen
+    assert search_points(points, "Saint-Imier") == [st_imier]
+    assert search_points(points, "Santa Maria") == [sta_maria]
+    # two letters of another name are not enough, and signs alone find nothing
+    assert geneva not in search_points(points, "gi")
+    assert search_points(points, "-") == []
+
+
 def test_search_by_postal_code() -> None:
     points = [*POINTS, BERN_LAENGGASSE]
     assert search_points(points, "30") == [BERN, BERN_LAENGGASSE]

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0 — 2026-11-30
+
+- **Find your place under the name you know.** The place search in the setup and in Reconfigure now finds a place under its name in the other national languages and in English: *Genf*, *Ginevra* or *Geneva* for Genève, *Neuenburg* for Neuchâtel, *Morat* for Murten, *Coira* for Chur, *Sitten* for Sion and about fifty more. Accents are optional (*Geneve*, *Zurich*, *Zuerich*), and Sankt, Saint, San and Santa are read as the list writes them (*Sankt Gallen*, *Saint-Imier*). The place of exactly the typed name is now listed first (Bern before Bernex).
+
 ## 1.9.1 — 2026-11-30
 
 - **Quality scale: Platinum.** The whole integration is now typed and passes mypy in strict mode; a new *Types* workflow checks that on every push. That closes *strict-typing*, the last open rule, and the manifest declares the **platinum** tier. Nothing changes for entities, their ids, history or configuration.

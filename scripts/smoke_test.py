@@ -31,6 +31,7 @@ from custom_components.swiss_meteo.const import (
     EXTENDED_PARAMS,
     HOURLY_PARAMS,
 )
+from custom_components.swiss_meteo.place_names import EXONYMS
 from custom_components.swiss_meteo.traffic import metered
 
 LAT, LON = 47.3769, 8.5417
@@ -97,6 +98,10 @@ async def check_lists(session: aiohttp.ClientSession, cost: Cost) -> str:
     need(len(points) > 3000, f"only {len(points)} forecast points")
     need(any((p.point_id, p.point_type) == POINT for p in points), "the test point is gone from the point list")
     need(len(stations) > 100 and len(gauges) > 50 and len(pollen_stations) > 10, "a station list is nearly empty")
+    # the places the search knows under other names are still called so in the list
+    names = {p.name for p in points}
+    renamed = [name for name in EXONYMS if not any(n == name or n.startswith(name + " ") for n in names)]
+    need(not renamed, f"places of the other-names table missing from the point list: {renamed}")
     return f"{len(points)} points, {len(stations)} stations, {len(gauges)} gauges, {len(pollen_stations)} pollen stations"
 
 
