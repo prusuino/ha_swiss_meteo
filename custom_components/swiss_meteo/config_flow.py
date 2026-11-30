@@ -12,11 +12,15 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+try:  # Home Assistant 2026.10 and newer validate with probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover - older Home Assistant
+    import voluptuous as vol  # type: ignore[no-redef]
 
 from .const import (
     CONF_EXTENDED,
@@ -231,7 +235,8 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
             point = next(p for p in self._matches if _point_value(p) == chosen)
             self._lat, self._lon = point.lat, point.lon
             self._pick_around(self._lat, self._lon, point)
-            return await getattr(self, f"async_step_{place_step}")()
+            result: ConfigFlowResult = await getattr(self, f"async_step_{place_step}")()
+            return result
         options = [selector.SelectOptionDict(value=_point_value(p), label=_point_label(0.0, p).rsplit(" – ", 1)[0]) for p in self._matches]
         schema = vol.Schema(
             {

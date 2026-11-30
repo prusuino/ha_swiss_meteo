@@ -66,7 +66,7 @@ def get_language(hass: HomeAssistant) -> str:
     return lang if lang in SUPPORTED_LANGUAGES else "en"
 
 
-def t(key: str, hass: HomeAssistant, **kwargs) -> str:
+def t(key: str, hass: HomeAssistant, **kwargs: object) -> str:
     """A localized string, formatted with the keyword arguments."""
     lang = get_language(hass)
     template = STRINGS.get(key, {}).get(lang) or STRINGS.get(key, {}).get("en") or key

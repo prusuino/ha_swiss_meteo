@@ -10,7 +10,7 @@ nothing is counted here, so no read is counted twice.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -36,7 +36,7 @@ def note(requests: int, nbytes: int) -> None:
         account(requests, nbytes)
 
 
-def transferred(headers, body: bytes) -> int:
+def transferred(headers: Mapping[str, str] | None, body: bytes) -> int:
     """Bytes on the wire: the Content-Length when the server states it (the
     body may have been sent compressed), else the length of the body."""
     stated = str(headers.get("Content-Length", "")) if headers is not None else ""

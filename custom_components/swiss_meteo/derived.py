@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, datetime, timedelta
+from typing import Any
 
 from homeassistant.util import dt as dt_util
 
@@ -116,7 +117,7 @@ def max_gust(snap: ForecastSnapshot, hours: int = WIND_WINDOW_HOURS) -> tuple[da
     return best
 
 
-def best_window(snap: ForecastSnapshot, hours: int, within: int, criterion: str) -> dict | None:
+def best_window(snap: ForecastSnapshot, hours: int, within: int, criterion: str) -> dict[str, Any] | None:
     """The best `hours`-hour window starting within the coming `within`
     hours: least precipitation (dry), most sunshine (sunny) or lowest gusts
     (calm); ties go to the earlier window. None when the run does not cover
@@ -126,7 +127,7 @@ def best_window(snap: ForecastSnapshot, hours: int, within: int, criterion: str)
     gust = dict(snap.hourly.get("fu3010h1") or [])
     temp = dict(snap.hourly.get("tre200h0") or [])
     first = hour_floor(dt_util.utcnow())
-    best: tuple[float, dict] | None = None
+    best: tuple[float, dict[str, Any]] | None = None
     for offset in range(max(1, within)):
         start = first + timedelta(hours=offset)
         hours_in = [start + timedelta(hours=h) for h in range(hours)]
@@ -135,7 +136,7 @@ def best_window(snap: ForecastSnapshot, hours: int, within: int, criterion: str)
         p = sum(rain.get(h) or 0.0 for h in hours_in)
         sh = sum(sun.get(h) or 0.0 for h in hours_in) / 60.0
         g = max((gust.get(h) or 0.0) for h in hours_in)
-        temps = [temp[h] for h in hours_in if temp.get(h) is not None]
+        temps = [value for h in hours_in if (value := temp.get(h)) is not None]
         if criterion == "sunny":
             score = -sh + p * 0.01
         elif criterion == "calm":
@@ -175,7 +176,7 @@ WATERING_MAX_RAIN = 2.0
 WATERING_MIN_HIGH = 20.0
 
 
-def drying_window(snap: ForecastSnapshot) -> dict | None:
+def drying_window(snap: ForecastSnapshot) -> dict[str, Any] | None:
     """The longest run of dry hours left today between 08:00 and 20:00:
     no precipitation, a low chance of rain and not too cold. None when the
     forecast has no hours left in that part of the day."""
@@ -194,8 +195,9 @@ def drying_window(snap: ForecastSnapshot) -> dict | None:
     best: list[datetime] = []
     run: list[datetime] = []
     for h in hours:
-        dry = (rain.get(h) or 0.0) < RAIN_THRESHOLD_MM and (prob.get(h) is None or prob[h] <= DRYING_MAX_PROBABILITY)
-        warm = temp.get(h) is not None and temp[h] >= DRYING_MIN_TEMPERATURE
+        chance, degrees = prob.get(h), temp.get(h)
+        dry = (rain.get(h) or 0.0) < RAIN_THRESHOLD_MM and (chance is None or chance <= DRYING_MAX_PROBABILITY)
+        warm = degrees is not None and degrees >= DRYING_MIN_TEMPERATURE
         if dry and warm and (not run or h - run[-1] == timedelta(hours=1)):
             run.append(h)
         else:
@@ -251,7 +253,7 @@ PRESSURE_STEADY = 1.0  # hPa in three hours
 PRESSURE_FAST = 3.0
 
 
-def pressure_trend(values: dict, earlier: dict | None) -> tuple[float, str] | None:
+def pressure_trend(values: dict[str, float | None], earlier: dict[str, float | None] | None) -> tuple[float, str] | None:
     """The change of the air pressure over three hours and a word for it:
     (hPa, rising_fast | rising | steady | falling | falling_fast)."""
     if not earlier:

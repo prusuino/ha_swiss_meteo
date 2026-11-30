@@ -5,7 +5,8 @@ forecast; without it they stay unavailable) — and an official warning in
 force (from the MeteoAlarm feed)."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -83,7 +84,7 @@ class _Base(CoordinatorEntity[ForecastCoordinator], BinarySensorEntity):
         self.async_on_remove(async_track_time_change(self.hass, self._tick, minute=0, second=30))
 
     @callback
-    def _tick(self, _now) -> None:
+    def _tick(self, _now: datetime) -> None:
         self.async_write_ha_state()
 
     @property
@@ -111,12 +112,12 @@ class RainExpectedSensor(_Base):
         return hit[0] < dt_util.utcnow() + timedelta(hours=RAIN_WINDOW_HOURS)
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         if snap is None:
             return {}
         hit = next_rain(snap)
-        attrs = {
+        attrs: dict[str, Any] = {
             "window_hours": RAIN_WINDOW_HOURS,
             "threshold_mm": RAIN_THRESHOLD_MM,
             "precipitation_next_6h": window_sum(snap.hourly.get("rre150h0"), RAIN_WINDOW_HOURS),
@@ -147,7 +148,7 @@ class FrostTonightSensor(_Base):
         return low is not None and low[1] <= FROST_THRESHOLD
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         if snap is None:
             return {}
@@ -179,7 +180,7 @@ class StrongWindExpectedSensor(_Base):
         return bool(peak and peak[1] >= self._threshold)
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         if not self.coordinator.data:
             return {}
         peak = max_gust(self.coordinator.data)
@@ -216,7 +217,7 @@ class WarningActiveSensor(CoordinatorEntity[WarningsCoordinator], BinarySensorEn
         return bool(data.active) if data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         if data is None:
             return {}
@@ -240,7 +241,7 @@ class _RadarBinary(CoordinatorEntity[RadarCoordinator], BinarySensorEntity):
         return super().available and self.coordinator.fresh
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data
         if d is None:
             return {}
@@ -287,7 +288,7 @@ class LaundryWeatherSensor(_Base):
         return bool(window and window["hours"] >= DRYING_HOURS)
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         window = drying_window(snap) if snap else None
         return {
@@ -318,7 +319,7 @@ class FrozenWindscreenSensor(_Base):
         return low is not None and low[1] <= WINDSCREEN_THRESHOLD
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         low = morning_minimum(snap) if snap else None
         return {
@@ -344,7 +345,7 @@ class CoolNightSensor(_Base):
         return low is not None and high is not None and high >= HOT_DAY_MIN and low[1] <= COOL_NIGHT_MAX
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         low = night_minimum(snap) if snap else None
         return {
@@ -373,7 +374,7 @@ class WateringNeededSensor(_Base):
         return rain is not None and high is not None and high >= WATERING_MIN_HIGH and rain < WATERING_MAX_RAIN
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         return {
             "window_hours": WATERING_HOURS,

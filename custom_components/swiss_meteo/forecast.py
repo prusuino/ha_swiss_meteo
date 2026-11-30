@@ -3,7 +3,9 @@ the sensors show: the value in force now, the daily and the hourly
 forecast lists."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
+from typing import Any
 
 from homeassistant.util import dt as dt_util
 
@@ -41,7 +43,7 @@ def daily_values(snap: ForecastSnapshot, param: str) -> dict[date, float | None]
     return {local_date(ts): v for ts, v in snap.daily.get(param, [])}
 
 
-def day_from_hourly(series: Series | None, day: date, reducer) -> float | None:
+def day_from_hourly(series: Series | None, day: date, reducer: Callable[[list[float]], float]) -> float | None:
     """A daily figure reduced from the hourly values of a local day."""
     if not series:
         return None
@@ -49,7 +51,7 @@ def day_from_hourly(series: Series | None, day: date, reducer) -> float | None:
     return reducer(values) if values else None
 
 
-def daily_forecast(snap: ForecastSnapshot) -> list[dict]:
+def daily_forecast(snap: ForecastSnapshot) -> list[dict[str, Any]]:
     """One entry per forecast day, in the shape the weather entity emits."""
     from .symbols import condition_for  # local import keeps symbols optional for tests
 
@@ -66,7 +68,7 @@ def daily_forecast(snap: ForecastSnapshot) -> list[dict]:
     gust = hours.get("fu3010h1")
     sunshine = hours.get("sre000h0")
     today = dt_util.now().date()
-    out: list[dict] = []
+    out: list[dict[str, Any]] = []
     for day in sorted(set(symbols) | set(highs) | set(lows)):
         if day < today:
             continue
@@ -97,15 +99,15 @@ def _hours(minutes: float | None) -> float | None:
 def cloud_coverage(snap: ForecastSnapshot, when: datetime) -> float | None:
     """Total cover from the three layers (the share of sky any layer covers)."""
     layers = [value_at(snap.hourly.get(p), when) for p in ("nprolohs", "npromths", "nprohihs")]
-    if any(v is None for v in layers):
-        return None
     clear = 1.0
     for v in layers:
+        if v is None:
+            return None
         clear *= 1 - min(max(v, 0.0), 1.0)
     return round((1 - clear) * 100)
 
 
-def hourly_forecast(snap: ForecastSnapshot, hours: int = 216) -> list[dict]:
+def hourly_forecast(snap: ForecastSnapshot, hours: int = 216) -> list[dict[str, Any]]:
     """One entry per hour from the current hour on."""
     from .symbols import condition_for
 
@@ -113,7 +115,7 @@ def hourly_forecast(snap: ForecastSnapshot, hours: int = 216) -> list[dict]:
     if not temps:
         return []
     now_hour = hour_floor(dt_util.utcnow())
-    out: list[dict] = []
+    out: list[dict[str, Any]] = []
     for ts, temp in temps:
         if ts < now_hour or len(out) >= hours:
             continue

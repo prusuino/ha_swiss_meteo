@@ -27,6 +27,7 @@ from array import array
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, UTC
+from typing import Any
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -37,6 +38,7 @@ from homeassistant.util import dt as dt_util
 
 from .issues import IssueReporter
 from .const import CONF_POINT_LAT, CONF_POINT_LON, DATA_BASE, DOMAIN, USER_AGENT
+from .traffic import Account
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -102,7 +104,7 @@ def slot(now: datetime) -> datetime:
     return now.replace(second=0, microsecond=0, minute=now.minute - now.minute % 5)
 
 
-def decode_field(raw: bytes) -> array:
+def decode_field(raw: bytes) -> array[float]:
     """The 640×710 rain-rate field (mm/h, NaN = outside coverage) from an
     RZC file: the single gzip chunk, found by scanning for its zlib header."""
     i = 0
@@ -120,7 +122,7 @@ def decode_field(raw: bytes) -> array:
         i += 1
 
 
-def crop_field(field: array, r0: int, c0: int) -> array:
+def crop_field(field: array[float], r0: int, c0: int) -> array[float]:
     """The CROP × CROP window around (r0, c0) as 32-bit floats; outside the
     composite, and where the composite has no data, the value is 0."""
     out = array("f", bytes(4 * CROP * CROP))
@@ -139,14 +141,14 @@ def crop_field(field: array, r0: int, c0: int) -> array:
     return out
 
 
-def decode_crop(raw: bytes, r0: int, c0: int) -> array:
+def decode_crop(raw: bytes, r0: int, c0: int) -> array[float]:
     return crop_field(decode_field(raw), r0, c0)
 
 
 @dataclass
 class Frame:
     ts: datetime  # end of the 5-minute interval, UTC
-    crop: array  # CROP × CROP rain rates around the point
+    crop: array[float]  # CROP × CROP rain rates around the point
 
 
 @dataclass
@@ -170,7 +172,7 @@ class RadarData:
         return self.raining or (self.eta_min is not None and self.eta_min <= 30)
 
 
-def _at(crop: array, r: int, c: int) -> float:
+def _at(crop: array[float], r: int, c: int) -> float:
     if 0 <= r < CROP and 0 <= c < CROP:
         return crop[r * CROP + c]
     return 0.0
@@ -243,7 +245,7 @@ def analyse(frames: list[Frame], now: datetime) -> RadarData:
     )
 
 
-def _motion(prev: array, cur: array) -> tuple[int, int] | None:
+def _motion(prev: array[float], cur: array[float]) -> tuple[int, int] | None:
     """The shift (dy, dx) in pixels that best maps the previous crop's rain
     near the centre onto the current one; None without enough rain."""
     m = CROP_RADIUS
@@ -300,7 +302,7 @@ def _png(width: int, height: int, pixels: bytes) -> bytes:
             + chunk(b"PLTE", plte) + chunk(b"tRNS", trns) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
-def render_png(crop: array, shift: tuple[int, int] = (0, 0)) -> bytes:
+def render_png(crop: array[float], shift: tuple[int, int] = (0, 0)) -> bytes:
     """The crop as a PNG, optionally shifted by (rows, cols) pixels (the
     extrapolated frames); pixels shifted in from outside are empty."""
     dy, dx = shift
@@ -320,10 +322,10 @@ def render_png(crop: array, shift: tuple[int, int] = (0, 0)) -> bytes:
     return _png(CROP, CROP, bytes(pixels))
 
 
-def render_frames(frames: list[Frame], motion: tuple[float, float] | None, forecast_minutes: int = FORECAST_MINUTES) -> list[dict]:
+def render_frames(frames: list[Frame], motion: tuple[float, float] | None, forecast_minutes: int = FORECAST_MINUTES) -> list[dict[str, Any]]:
     """The loop for the card: the kept frames, then frames extrapolated
     along the motion every five minutes. Runs in the executor."""
-    out: list[dict] = []
+    out: list[dict[str, Any]] = []
     for fr in frames:
         out.append({"ts": fr.ts.isoformat(), "kind": "past", "offset_min": 0, "png": base64.b64encode(render_png(fr.crop)).decode()})
     if frames and motion is not None and (abs(motion[0]) + abs(motion[1])) > 0.02:
@@ -341,21 +343,24 @@ def render_frames(frames: list[Frame], motion: tuple[float, float] | None, forec
 _ISSUE_AFTER = 6
 
 
+_KEPT_FRAMES = HISTORY_MINUTES // 5 + 1  # the frames of the loop's past
+
+
 class RadarCoordinator(DataUpdateCoordinator[RadarData]):
     """The newest radar frames around the entry's point."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, account=None) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, account: Account | None = None) -> None:
         super().__init__(hass, _LOGGER, name=f"{DOMAIN} radar", update_interval=UPDATE_INTERVAL, config_entry=entry)
         self.entry = entry
         self.lat = float(entry.data[CONF_POINT_LAT])
         self.lon = float(entry.data[CONF_POINT_LON])
         self.row, self.col = pixel_of(self.lat, self.lon)
-        self._frames: deque[Frame] = deque(maxlen=HISTORY_MINUTES // 5 + 1)
+        self._frames: deque[Frame] = deque(maxlen=_KEPT_FRAMES)
         self._account = account
         self.issues = IssueReporter(hass, entry.entry_id)
         self._warned = False
         self._missing: set[datetime] = set()  # slots that were 404 (not published)
-        self._backfill: asyncio.Task | None = None
+        self._backfill: asyncio.Task[None] | None = None
         if not (0 <= self.row < ROWS and 0 <= self.col < COLS):
             raise ValueError("point outside the radar composite")
 
@@ -382,7 +387,7 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
     def _add(self, frame: Frame) -> None:
         frames = [fr for fr in self._frames if fr.ts != frame.ts] + [frame]
         frames.sort(key=lambda fr: fr.ts)
-        self._frames = deque(frames[-self._frames.maxlen:], maxlen=self._frames.maxlen)
+        self._frames = deque(frames[-_KEPT_FRAMES:], maxlen=_KEPT_FRAMES)
 
     async def _load(self, session: aiohttp.ClientSession, ts: datetime) -> bool:
         """Fetch and keep one slot; False if it is not published."""
@@ -451,7 +456,7 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
             await asyncio.sleep(2)
         self.async_update_listeners()
 
-    async def async_frames_for_card(self) -> dict:
+    async def async_frames_for_card(self) -> dict[str, Any]:
         """Everything the radar card needs: geometry, loop frames as PNGs."""
         data = self.data
         frames = list(self._frames)

@@ -180,7 +180,7 @@ def point_in_ring(lat: float, lon: float, ring: list[tuple[float, float]]) -> bo
     return inside
 
 
-def _param(info: dict, name: str) -> str | None:
+def _param(info: dict[str, Any], name: str) -> str | None:
     for p in info.get("parameter") or []:
         if isinstance(p, dict) and p.get("valueName") == name:
             return str(p.get("value"))
@@ -196,7 +196,7 @@ def _code(value: str | None) -> int | None:
         return None
 
 
-def _pick_info(infos: list[dict], language: str) -> dict:
+def _pick_info(infos: list[dict[str, Any]], language: str) -> dict[str, Any]:
     """The info block in the instance language, else English, else the first."""
     lang = (language or "en")[:2].lower()
     for info in infos:
@@ -208,7 +208,7 @@ def _pick_info(infos: list[dict], language: str) -> dict:
     return infos[0]
 
 
-def _polygons(info: dict) -> list[list[tuple[float, float]]]:
+def _polygons(info: dict[str, Any]) -> list[list[tuple[float, float]]]:
     rings: list[list[tuple[float, float]]] = []
     for area in info.get("area") or []:
         if not isinstance(area, dict):
@@ -223,7 +223,7 @@ def _polygons(info: dict) -> list[list[tuple[float, float]]]:
     return rings
 
 
-def parse_warnings(payload: dict, lat: float, lon: float, language: str, now: datetime) -> WarningsData:
+def parse_warnings(payload: dict[str, Any], lat: float, lon: float, language: str, now: datetime) -> WarningsData:
     """The alerts of the feed that cover the point and are not expired."""
     data = WarningsData(fetched=now)
     seen: set[str] = set()

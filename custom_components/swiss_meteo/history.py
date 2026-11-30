@@ -30,17 +30,18 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import COLLECTION_PRECIP, COLLECTION_STATIONS, DATA_BASE, DOMAIN, USER_AGENT
+from .traffic import Account
 
 _LOGGER = logging.getLogger(__name__)
 
 try:  # Home Assistant 2025.4+: mean_type replaces has_mean
     from homeassistant.components.recorder.models import StatisticMeanType
 except ImportError:  # pragma: no cover
-    StatisticMeanType = None  # type: ignore[assignment]
+    StatisticMeanType = None  # type: ignore[assignment, misc]
 try:  # the unit class of a unit, required in the metadata from 2026.11
     from homeassistant.components.recorder.statistics import STATISTIC_UNIT_TO_UNIT_CONVERTER
 except ImportError:  # pragma: no cover
-    STATISTIC_UNIT_TO_UNIT_CONVERTER = {}  # type: ignore[assignment]
+    STATISTIC_UNIT_TO_UNIT_CONVERTER = {}
 
 
 def _unit_class(unit: str | None) -> str | None:
@@ -178,7 +179,7 @@ async def async_import_history(
     years: int,
     resolution: str,
     groups: set[str],
-    account=None,
+    account: Account | None = None,
     precip_station: str = "",
 ) -> dict[str, Any]:
     """Read the archive and write the statistics. `units` maps sensor key
@@ -261,11 +262,12 @@ async def async_import_history(
         last = await get_instance(hass).async_add_executor_job(get_last_statistics, hass, 1, statistic_id, True, {"sum"})
         if last and last.get(statistic_id):
             prev = last[statistic_id][0]
-            prev_start = prev.get("start")
+            prev_start: float | datetime | None = prev.get("start")
             if isinstance(prev_start, (int, float)):
                 prev_start = datetime.fromtimestamp(prev_start, tz=UTC)
-            if prev_start is not None and prev_start < first_start and prev.get("sum") is not None:
-                base = float(prev["sum"])
+            prev_sum = prev.get("sum")
+            if prev_start is not None and prev_start < first_start and prev_sum is not None:
+                base = float(prev_sum)
         stats = await hass.async_add_executor_job(_total_stats, source, column, base)
         if not stats:
             continue
@@ -305,5 +307,5 @@ def _total_stats(rows: list[dict[str, Any]], column: str, base: float) -> list[S
         if column not in r:
             continue
         running += r[column]
-        stats.append({"start": r["start"], "state": r[column], "sum": round(running, 3)})  # type: ignore[arg-type]
+        stats.append({"start": r["start"], "state": r[column], "sum": round(running, 3)})
     return stats

@@ -31,10 +31,10 @@ import csv
 import io
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Protocol, TypeGuard
 
 import aiohttp
 
@@ -234,7 +234,15 @@ async def async_fetch_precip_stations(session: aiohttp.ClientSession) -> list[St
     return await _async_fetch_station_list(session, PRECIP_STATIONS_META_URL)
 
 
-def nearest(items, lat: float, lon: float, count: int = 3):
+class _Located(Protocol):
+    @property
+    def lat(self) -> float: ...
+
+    @property
+    def lon(self) -> float: ...
+
+
+def nearest[T: _Located](items: Iterable[T], lat: float, lon: float, count: int = 3) -> list[tuple[float, T]]:
     """The `count` items closest to a location, with their distance in km."""
     ranked = sorted(((distance_km(lat, lon, i.lat, i.lon), i) for i in items), key=lambda x: x[0])
     return ranked[:count]
@@ -478,7 +486,7 @@ def _block_hint(rows: list[tuple[int, bytes]], size: int) -> dict[str, int]:
     return {"o": first, "n": last_off + len(last_line) + 1 - first, "s": size, "c": len(rows)}
 
 
-def _hint_ok(hint: Any, *keys: str) -> bool:
+def _hint_ok(hint: Any, *keys: str) -> TypeGuard[dict[str, int]]:
     return isinstance(hint, dict) and all(isinstance(hint.get(key), int) and hint[key] >= 0 for key in keys) and hint.get("s", 0) > 0
 
 
@@ -550,6 +558,7 @@ async def _search_point_block(
     target = order(*point)
     lo, hi = span_lo, span_hi
     found: int | None = None
+    k: tuple[int, int, str] | None
     for off, k in samples:
         if (k[0], k[1]) == point:
             found = off

@@ -139,7 +139,7 @@ async def async_fetch_pollen_reading(session: aiohttp.ClientSession, abbr: str) 
             newest = ts
     if newest is None:
         raise OgdError(f"pollen file of {abbr} has no values")
-    daily_mean = {s: round(sums[s] / counts[s], 1) for s in sums}
+    daily_mean: dict[str, float | None] = {s: round(sums[s] / counts[s], 1) for s in sums}
     return PollenReading(abbr=abbr, timestamp=newest, current=current, daily_mean=daily_mean, hours=max(counts.values(), default=0))
 
 

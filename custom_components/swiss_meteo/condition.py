@@ -20,9 +20,9 @@ from .const import DOMAIN
 
 try:
     from homeassistant.helpers.automation import DomainSpec
-    from homeassistant.helpers.condition import Condition, make_entity_state_condition
+    from homeassistant.helpers.condition import Condition, EntityStateConditionBase
 except ImportError:  # Home Assistant before 2026.11: no condition platform API
-    CONDITIONS: dict = {}
+    CONDITIONS: dict[str, type[Condition]] = {}
 else:
     RAIN_SPECS = {BINARY_SENSOR_DOMAIN: DomainSpec(device_class=BinarySensorDeviceClass.MOISTURE)}
     FROST_SPECS = {BINARY_SENSOR_DOMAIN: DomainSpec(device_class=BinarySensorDeviceClass.COLD)}
@@ -38,39 +38,63 @@ else:
             and (not suffix or (entry.unique_id or "").endswith(suffix))
         }
 
-    class _IsRainExpected(make_entity_state_condition(RAIN_SPECS, STATE_ON)):
+    class _IsRainExpected(EntityStateConditionBase):
+        _domain_specs = RAIN_SPECS
+        _states = {STATE_ON}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_rain_expected")
 
-    class _IsDry(make_entity_state_condition(RAIN_SPECS, STATE_OFF)):
+    class _IsDry(EntityStateConditionBase):
+        _domain_specs = RAIN_SPECS
+        _states = {STATE_OFF}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_rain_expected")
 
-    class _IsRaining(make_entity_state_condition(RAIN_SPECS, STATE_ON)):
+    class _IsRaining(EntityStateConditionBase):
+        _domain_specs = RAIN_SPECS
+        _states = {STATE_ON}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_raining")
 
-    class _IsNotRaining(make_entity_state_condition(RAIN_SPECS, STATE_OFF)):
+    class _IsNotRaining(EntityStateConditionBase):
+        _domain_specs = RAIN_SPECS
+        _states = {STATE_OFF}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_raining")
 
-    class _IsRainApproaching(make_entity_state_condition(RAIN_SPECS, STATE_ON)):
+    class _IsRainApproaching(EntityStateConditionBase):
+        _domain_specs = RAIN_SPECS
+        _states = {STATE_ON}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_rain_approaching")
 
-    class _IsFrostExpected(make_entity_state_condition(FROST_SPECS, STATE_ON)):
+    class _IsFrostExpected(EntityStateConditionBase):
+        _domain_specs = FROST_SPECS
+        _states = {STATE_ON}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities))
 
-    class _IsWarningActive(make_entity_state_condition(WARN_SPECS, STATE_ON)):
+    class _IsWarningActive(EntityStateConditionBase):
+        _domain_specs = WARN_SPECS
+        _states = {STATE_ON}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_warning_active")
 
-    class _IsStrongWindExpected(make_entity_state_condition(WARN_SPECS, STATE_ON)):
+    class _IsStrongWindExpected(EntityStateConditionBase):
+        _domain_specs = WARN_SPECS
+        _states = {STATE_ON}
+
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_strong_wind_expected")
 
-    CONDITIONS: dict[str, type[Condition]] = {
+    CONDITIONS = {
         "is_rain_expected": _IsRainExpected,
         "is_dry": _IsDry,
         "is_frost_expected": _IsFrostExpected,
@@ -82,6 +106,6 @@ else:
     }
 
 
-async def async_get_conditions(hass: HomeAssistant) -> dict:
+async def async_get_conditions(hass: HomeAssistant) -> dict[str, type[Condition]]:
     """Return the conditions of this integration."""
     return CONDITIONS

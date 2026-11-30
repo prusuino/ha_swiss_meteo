@@ -4,6 +4,8 @@ cards of Home Assistant. The radar card of the integration plays the
 whole loop; this entity is the still."""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.image import ImageEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -50,7 +52,7 @@ class RadarImage(CoordinatorEntity[RadarCoordinator], ImageEntity):
         return super().available and self.coordinator.fresh
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data
         if d is None:
             return {}

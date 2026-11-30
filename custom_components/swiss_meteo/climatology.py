@@ -29,6 +29,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -118,11 +119,11 @@ def _mean(values: list[float]) -> float | None:
     return round(sum(values) / len(values), 1) if values else None
 
 
-def season_first(days: Days, season: int, column: str, hit) -> date | None:
+def season_first(days: Days, season: int, column: str, hit: Callable[[float], bool]) -> date | None:
     """The first day from 1 July of `season` to 30 June after it on which
     `hit(value)` holds."""
     start, end = date(season, SEASON_START_MONTH, 1), date(season + 1, SEASON_START_MONTH, 1)
-    found = [day for day, row in days.items() if start <= day < end and row.get(column) is not None and hit(row[column])]
+    found = [day for day, row in days.items() if start <= day < end and (value := row.get(column)) is not None and hit(value)]
     return min(found) if found else None
 
 
@@ -130,7 +131,7 @@ def build_table(days: Days) -> dict[str, Any]:
     """The archive reduced to what the sensors need: per calendar day the
     normal (mean, high, low, the years behind it) and the records with
     their years, and the first frost and snow of the archive's last season."""
-    table: dict[str, list] = {}
+    table: dict[str, list[Any]] = {}
     first, last = NORMAL_PERIOD
     by_day: dict[tuple[int, int], list[tuple[date, dict[str, float | None]]]] = {}
     for when, row in days.items():
@@ -142,34 +143,37 @@ def build_table(days: Days) -> dict[str, Any]:
             centre = _same_day(year, month, day)
             seen = False
             for offset in range(-NORMAL_WINDOW_DAYS, NORMAL_WINDOW_DAYS + 1):
-                row = days.get(centre + timedelta(days=offset))
-                if row is None:
+                near = days.get(centre + timedelta(days=offset))
+                if near is None:
                     continue
                 for column, values in sums.items():
-                    if row[column] is not None:
-                        values.append(row[column])
+                    value = near[column]
+                    if value is not None:
+                        values.append(value)
                         seen = seen or column == MEAN
             years += seen
         normal = [_mean(sums[MEAN]), _mean(sums[HIGH]), _mean(sums[LOW])] if years >= NORMAL_MIN_YEARS else [None, None, None]
         highest: tuple[float, int] | None = None
         lowest: tuple[float, int] | None = None
         for when, row in by_day.get((month, day), ()):
-            if row[HIGH] is not None and (highest is None or row[HIGH] > highest[0]):
-                highest = (row[HIGH], when.year)
-            if row[LOW] is not None and (lowest is None or row[LOW] < lowest[0]):
-                lowest = (row[LOW], when.year)
+            top, bottom = row[HIGH], row[LOW]
+            if top is not None and (highest is None or top > highest[0]):
+                highest = (top, when.year)
+            if bottom is not None and (lowest is None or bottom < lowest[0]):
+                lowest = (bottom, when.year)
         table[f"{month:02d}-{day:02d}"] = [*normal, years, *(highest or (None, None)), *(lowest or (None, None))]
     # the mean of every complete year, for the stripes
     per_year: dict[int, list[float]] = {}
     rain: dict[tuple[int, int], list[float]] = {}
     for when, row in days.items():
-        if row[MEAN] is not None:
-            per_year.setdefault(when.year, []).append(row[MEAN])
-        if row[RAIN] is not None and first <= when.year <= last:
-            rain.setdefault((when.year, when.month), []).append(row[RAIN])
+        day_mean, day_rain = row[MEAN], row[RAIN]
+        if day_mean is not None:
+            per_year.setdefault(when.year, []).append(day_mean)
+        if day_rain is not None and first <= when.year <= last:
+            rain.setdefault((when.year, when.month), []).append(day_rain)
     yearly = {str(year): round(sum(values) / len(values), 2) for year, values in sorted(per_year.items()) if len(values) >= YEAR_MIN_DAYS}
     # the normal monthly precipitation: months measured on at least 27 days
-    monthly: dict[str, list] = {}
+    monthly: dict[str, list[Any]] = {}
     for month in range(1, 13):
         totals = [sum(values) for (_year, m), values in rain.items() if m == month and len(values) >= 27]
         monthly[f"{month:02d}"] = [round(sum(totals) / len(totals), 1) if len(totals) >= NORMAL_MIN_YEARS else None, len(totals)]
@@ -250,10 +254,10 @@ def assemble(table: dict[str, Any], recent: Days, today: date, now: datetime) ->
             snow = min(filter(None, (snow, date.fromisoformat(known["snow"]) if known.get("snow") else None)), default=None)
     # the running month: the days measured so far against the normals of the same days
     so_far = sorted(day for day in measured if (day.year, day.month) == (today.year, today.month))
-    month_mean = _mean([recent[day][MEAN] for day in so_far])
+    month_mean = _mean([value for day in so_far if (value := recent[day][MEAN]) is not None])
     normals = [(table["days"].get(f"{day.month:02d}-{day.day:02d}") or [None])[0] for day in so_far]
     month_normal = _mean([v for v in normals if v is not None]) if so_far and all(v is not None for v in normals) else None
-    wet = [recent[day][RAIN] for day in so_far if recent[day][RAIN] is not None]
+    wet = [value for day in so_far if (value := recent[day][RAIN]) is not None]
     return Climate(
         day=today,
         month_days=len(so_far),

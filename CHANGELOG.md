@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Quality scale: Platinum.** The whole integration is now typed and passes mypy in strict mode; a new *Types* workflow checks that on every push. That closes *strict-typing*, the last open rule, and the manifest declares the **platinum** tier. Nothing changes for entities, their ids, history or configuration.
+- On Home Assistant 2026.10 and newer the dialogs and actions are validated with probatio, the library Home Assistant itself has moved to; older versions keep using voluptuous.
+
 ## 1.9.0 — 2026-11-24
 
 - **New card: Switzerland.** The whole country on the swisstopo relief with layers to switch between: the forecast of 19 places for nine days, every official warning in force or announced as a coloured area with its details on a tap, and the radar of the last hour as a loop. No extra entries are needed for the places. Zoom with the buttons, two fingers or Ctrl and the mouse wheel; the card fits on one screen. Add it as *Swiss Meteo – Switzerland* (`custom:swiss-meteo-switzerland-card`).

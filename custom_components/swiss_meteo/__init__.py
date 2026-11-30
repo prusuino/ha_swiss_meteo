@@ -3,8 +3,9 @@ official open data, read sparingly."""
 from __future__ import annotations
 
 import logging
+from datetime import datetime
+from typing import Any
 
-import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
@@ -15,6 +16,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
+
+try:  # Home Assistant 2026.10 and newer validate with probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover - older Home Assistant
+    import voluptuous as vol  # type: ignore[no-redef]
 
 from .issues import async_clear_entry_issues
 from .const import CONF_OPEN_METEO, CONF_POLLEN_STATION, CONF_PRECIP_STATION, CONF_RADAR, CONF_STATION, CONF_WARNINGS, DOMAIN, STATION_PARAMS
@@ -118,7 +124,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/radar_frames", vol.Required("entity_id"): cv.entity_id})
 @websocket_api.async_response
-async def ws_radar_frames(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+async def ws_radar_frames(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The radar loop (past frames and extrapolated ones) of the entry an
     entity belongs to, for the radar card."""
     registry = er.async_get(hass)
@@ -133,7 +139,7 @@ async def ws_radar_frames(hass: HomeAssistant, connection: websocket_api.ActiveC
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/climate", vol.Required("entity_id"): cv.entity_id})
 @callback
-def ws_climate(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+def ws_climate(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The station's yearly means of the entry an entity belongs to, for the
     climate stripes card. Nothing is read: they come from the stored table."""
     ent = er.async_get(hass).async_get(msg["entity_id"])
@@ -148,7 +154,7 @@ def ws_climate(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/map", vol.Required("layer"): vol.In(("weather", "warnings", "radar"))})
 @websocket_api.async_response
-async def ws_map(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+async def ws_map(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """A layer of the map of Switzerland. What it reads counts towards the
     traffic of the first loaded entry."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
@@ -198,7 +204,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         # the normal and the records are those of the calendar day
         day_climate = climate
 
-        async def _new_day(_now) -> None:
+        async def _new_day(_now: datetime) -> None:
             await day_climate.async_request_refresh()
 
         entry.async_on_unload(async_track_time_change(hass, _new_day, hour=0, minute=1, second=0))

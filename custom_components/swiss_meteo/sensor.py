@@ -4,7 +4,8 @@ forecast (today's and tomorrow's high, low and precipitation), and
 diagnostics (forecast run, station time, traffic)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -29,7 +30,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_change
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -48,7 +49,9 @@ try:  # the enum of newer releases; the plain constant is deprecated there
 
     _MICROGRAMS_PER_CUBIC_METER: str = UnitOfDensity.MICROGRAMS_PER_CUBIC_METER
 except (ImportError, AttributeError):  # pragma: no cover - older Home Assistant
-    from homeassistant.const import CONCENTRATION_MICROGRAMS_PER_CUBIC_METER as _MICROGRAMS_PER_CUBIC_METER
+    from homeassistant.const import CONCENTRATION_MICROGRAMS_PER_CUBIC_METER
+
+    _MICROGRAMS_PER_CUBIC_METER = CONCENTRATION_MICROGRAMS_PER_CUBIC_METER
 
 from .climatology import HIGH as CLIMATE_HIGH
 from .climatology import LOW as CLIMATE_LOW
@@ -77,7 +80,7 @@ from .radar import RadarCoordinator
 from .pollen import LEVELS, SPECIES, PollenCoordinator
 
 # key -> (device class, unit, state class, enabled by default)
-_STATION_META: dict[str, tuple] = {
+_STATION_META: dict[str, tuple[SensorDeviceClass | None, str | None, SensorStateClass, bool]] = {
     "temperature": (SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, SensorStateClass.MEASUREMENT, True),
     "temperature_5cm": (SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, SensorStateClass.MEASUREMENT, False),
     "dew_point": (SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, SensorStateClass.MEASUREMENT, True),
@@ -154,11 +157,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     async_add_entities(entities)
 
 
-class _Base(CoordinatorEntity, SensorEntity):
+class _Base[CoordinatorT: DataUpdateCoordinator[Any]](CoordinatorEntity[CoordinatorT], SensorEntity):
     _attr_has_entity_name = True
     _attr_attribution = ATTRIBUTION
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator, key: str) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: CoordinatorT, key: str) -> None:
         super().__init__(coordinator)
         self._entry = entry
         self._attr_translation_key = key  # name, icon and state texts: strings.json and icons.json
@@ -167,7 +170,7 @@ class _Base(CoordinatorEntity, SensorEntity):
         self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_{key}"
 
 
-class StationSensor(_Base):
+class StationSensor(_Base[StationCoordinator]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: StationCoordinator, column: str, key: str) -> None:
         super().__init__(hass, entry, coordinator, key)
         self._column = column
@@ -200,11 +203,11 @@ class PrecipSensor(StationSensor):
         self._station_name = station_choice(entry, CONF_PRECIP_STATION, CONF_PRECIP_STATION_NAME)
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         return {"station": self.coordinator.station, "station_name": self._station_name}
 
 
-class StationTimeSensor(_Base):
+class StationTimeSensor(_Base[StationCoordinator]):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
@@ -216,11 +219,11 @@ class StationTimeSensor(_Base):
         return self.coordinator.data.timestamp if self.coordinator.data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         return {"station": self.coordinator.station, "fresh": self.coordinator.fresh}
 
 
-class DayValueSensor(_Base):
+class DayValueSensor(_Base[ForecastCoordinator]):
     """Today's / tomorrow's high, low or precipitation from the daily forecast."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator, day_key: str, what: str) -> None:
@@ -247,7 +250,7 @@ class DayValueSensor(_Base):
 
 
 # key -> (device class, unit, enabled by default)
-_DERIVED_META: dict[str, tuple] = {
+_DERIVED_META: dict[str, tuple[SensorDeviceClass | None, str | None, bool]] = {
     "today_mean": (SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, True),
     "tomorrow_mean": (SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, True),
     "heating_degree_days_today": (None, "K·d", True),
@@ -264,7 +267,7 @@ DERIVED_KEYS = tuple(_DERIVED_META)
 _DAILY_ONLY_KEYS = ("today_mean", "tomorrow_mean", "heating_degree_days_today", "heating_degree_days_tomorrow")
 
 
-class DerivedSensor(_Base):
+class DerivedSensor(_Base[ForecastCoordinator]):
     """A figure computed from the forecast series: daily mean and heating
     degree days (SIA 381/3, 12/20), global radiation and sunshine sums,
     the precipitation of the next 24 hours, the next hour with rain."""
@@ -282,12 +285,12 @@ class DerivedSensor(_Base):
             self._attr_state_class = SensorStateClass.MEASUREMENT
             self._attr_suggested_display_precision = 1
 
-    def _day(self):
+    def _day(self) -> date:
         day = dt_util.now().date()
         return day + timedelta(days=1) if "tomorrow" in self._key else day
 
     @property
-    def native_value(self):
+    def native_value(self) -> float | datetime | None:
         snap = self.coordinator.data
         if snap is None:
             return None
@@ -310,7 +313,7 @@ class DerivedSensor(_Base):
         return None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         if snap is None:
             return {}
@@ -327,7 +330,7 @@ class DerivedSensor(_Base):
         return {}
 
 
-class PollenSensor(_Base):
+class PollenSensor(_Base[PollenCoordinator]):
     """The newest hourly concentration of one species, with the day's mean
     and the MeteoSwiss load class as attributes."""
 
@@ -348,7 +351,7 @@ class PollenSensor(_Base):
         return self.coordinator.data.current.get(self._species) if self.coordinator.data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         if data is None:
             return {}
@@ -361,7 +364,7 @@ class PollenSensor(_Base):
         }
 
 
-class PollenLevelSensor(_Base):
+class PollenLevelSensor(_Base[PollenCoordinator]):
     """The highest MeteoSwiss load class over the seven species, from the
     day's mean concentrations."""
 
@@ -380,11 +383,11 @@ class PollenLevelSensor(_Base):
         return self.coordinator.overall_level()
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         if data is None:
             return {}
-        attrs: dict = {"station": data.abbr, "measured": data.timestamp.isoformat()}
+        attrs: dict[str, Any] = {"station": data.abbr, "measured": data.timestamp.isoformat()}
         for species in SPECIES:
             attrs[species] = self.coordinator.level(species)
         attrs["highest"] = [s for s in SPECIES if self.coordinator.level(s) == self.coordinator.overall_level()]
@@ -392,7 +395,7 @@ class PollenLevelSensor(_Base):
 
 
 # key -> (series, device class, unit, display precision)
-_OPEN_METEO_META: dict[str, tuple] = {
+_OPEN_METEO_META: dict[str, tuple[str, SensorDeviceClass | None, str | None, int]] = {
     "air_quality_index": ("european_aqi", SensorDeviceClass.AQI, None, 0),
     "pm10": ("pm10", SensorDeviceClass.PM10, _MICROGRAMS_PER_CUBIC_METER, 1),
     "pm2_5": ("pm2_5", SensorDeviceClass.PM25, _MICROGRAMS_PER_CUBIC_METER, 1),
@@ -402,7 +405,7 @@ _OPEN_METEO_META: dict[str, tuple] = {
 }
 
 
-class _OpenMeteoBase(_Base):
+class _OpenMeteoBase(_Base[OpenMeteoCoordinator]):
     """A value from the optional Open-Meteo read: modelled, not measured and
     not from MeteoSwiss, hence its own device and attribution. The value is
     the one of the running hour, so the state is also written at the top of
@@ -453,7 +456,7 @@ class OpenMeteoSensor(_OpenMeteoBase):
         return data.value(self._series, dt_util.utcnow()) if data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         if data is None:
             return {}
@@ -479,7 +482,7 @@ class AirQualityLevelSensor(_OpenMeteoBase):
         return aqi_level(data.value("european_aqi", dt_util.utcnow())) if data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         if data is None:
             return {}
@@ -505,7 +508,7 @@ class UvIndexMaxSensor(_OpenMeteoBase):
         return self._day_max("uv_index", 0)
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         if data is None:
             return {}
@@ -538,7 +541,7 @@ class PollenForecastSensor(_OpenMeteoBase):
         return data.value(self._series, dt_util.utcnow()) if data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         if data is None:
             return {}
@@ -549,7 +552,7 @@ class PollenForecastSensor(_OpenMeteoBase):
         }
 
 
-class WarningLevelSensor(_Base):
+class WarningLevelSensor(_Base[WarningsCoordinator]):
     """The highest MeteoAlarm colour of the official warnings in force for
     the forecast point: none, yellow, orange, red. The warnings themselves
     (in force and announced) are attributes."""
@@ -570,24 +573,25 @@ class WarningLevelSensor(_Base):
         return self.coordinator.data.level() if self.coordinator.data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         if data is None:
             return {}
         active = data.active
         upcoming = data.upcoming
+        onsets = [w.onset for w in upcoming if w.onset]
         return {
             "count": len(active),
             "upcoming": len(upcoming),
             "highest_upcoming": max((w.level for w in upcoming), key=WARNING_LEVELS.index) if upcoming else "none",
-            "next_onset": min((w.onset for w in upcoming if w.onset), default=None).isoformat() if any(w.onset for w in upcoming) else None,
+            "next_onset": min(onsets).isoformat() if onsets else None,
             "warnings": data.as_list(),
             "feed_alerts": data.total,
             "fetched": data.fetched.isoformat(),
         }
 
 
-class _RadarBase(_Base):
+class _RadarBase(_Base[RadarCoordinator]):
     """Common part of the radar sensors: available while the newest frame is recent."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -600,7 +604,7 @@ class _RadarBase(_Base):
         return super().available and self.coordinator.fresh
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data
         if d is None:
             return {}
@@ -622,7 +626,7 @@ class RadarRateSensor(_RadarBase):
         return self.coordinator.data.rate if self.coordinator.data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data
         return {**super().extra_state_attributes, "rate_at_point": d.rate_point} if d else {}
 
@@ -642,7 +646,7 @@ class RadarDistanceSensor(_RadarBase):
         return self.coordinator.data.nearest_km if self.coordinator.data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data
         return {**super().extra_state_attributes, "bearing": d.nearest_bearing, "search_radius_km": 60} if d else {}
 
@@ -664,12 +668,12 @@ class RadarEtaSensor(_RadarBase):
         return self.coordinator.data.eta_min if self.coordinator.data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data
         return {**super().extra_state_attributes, "speed_kmh": d.speed_kmh, "direction": d.direction} if d else {}
 
 
-class ForecastRunSensor(_Base):
+class ForecastRunSensor(_Base[ForecastCoordinator]):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
@@ -681,7 +685,7 @@ class ForecastRunSensor(_Base):
         return self.coordinator.data.run if self.coordinator.data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         if snap is None:
             return {}
@@ -694,7 +698,7 @@ class ForecastRunSensor(_Base):
         }
 
 
-class TrafficSensor(_Base):
+class TrafficSensor(_Base[ForecastCoordinator]):
     """Megabytes read from MeteoSwiss since local midnight: the integration
     reads slices of large files, and this shows that it stays small."""
 
@@ -713,7 +717,7 @@ class TrafficSensor(_Base):
         return round(snap.bytes_today / 1_000_000, 3) if snap else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         if snap is None:
             return {}
@@ -724,7 +728,7 @@ class TrafficSensor(_Base):
         }
 
 
-class ApparentTemperatureSensor(_Base):
+class ApparentTemperatureSensor(_Base[StationCoordinator]):
     """What the station's air feels like in the shade, all year (Steadman's
     apparent temperature from temperature, humidity and wind)."""
 
@@ -748,7 +752,7 @@ class ApparentTemperatureSensor(_Base):
         return apparent_temperature(values.get("tre200s0"), values.get("ure200s0"), values.get("fu3010z0"))
 
 
-class PressureTrendSensor(_Base):
+class PressureTrendSensor(_Base[StationCoordinator]):
     """The change of the station's air pressure over three hours, with a
     word for it (rising, steady, falling) as an attribute."""
 
@@ -773,13 +777,13 @@ class PressureTrendSensor(_Base):
         return trend[0] if trend else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         trend = self._trend()
         return {"tendency": trend[1] if trend else None, "hours": 3}
 
 
 # key -> (unit, device class, state class)
-_CLIMATE_META: dict[str, tuple] = {
+_CLIMATE_META: dict[str, tuple[str | None, SensorDeviceClass | None, SensorStateClass | None]] = {
     "normal_temperature": (UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT),
     "yesterday_temperature": (UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT),
     "temperature_anomaly": ("K", None, SensorStateClass.MEASUREMENT),
@@ -793,7 +797,7 @@ _CLIMATE_META: dict[str, tuple] = {
 CLIMATE_KEYS = tuple(_CLIMATE_META)
 
 
-class ClimateSensor(_Base):
+class ClimateSensor(_Base[ClimateCoordinator]):
     """A figure from the station's archive: the normal of the calendar day
     (1991–2020), yesterday's mean and how far it was from its normal, the
     day's records since the station started, and the first frost and the
@@ -814,7 +818,7 @@ class ClimateSensor(_Base):
             self._attr_state_class = state_class
 
     @property
-    def native_value(self):
+    def native_value(self) -> float | date | None:
         c = self.coordinator.data
         if c is None:
             return None
@@ -831,7 +835,7 @@ class ClimateSensor(_Base):
         }[self._key]
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         c = self.coordinator.data
         if c is None:
             return {}

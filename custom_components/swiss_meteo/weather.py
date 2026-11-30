@@ -3,6 +3,8 @@ configured) and the forecast symbol, with the daily and hourly forecast
 lists from the local forecast."""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.weather import (
     Forecast,
     WeatherEntity,
@@ -151,7 +153,7 @@ class SwissMeteoWeather(CoordinatorEntity[ForecastCoordinator], WeatherEntity):
         return cloud_coverage(self.coordinator.data, dt_util.utcnow())
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         symbol = self._symbol_now()
         attrs = {

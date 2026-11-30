@@ -21,3 +21,11 @@ ignore = [
 # pytest hands fixtures over by name: importing one and naming it as an
 # argument looks like a redefinition to the linter.
 "tests/*" = ["F811"]
+
+# Types (the "Types" workflow): mypy in strict mode over the integration,
+# the Platinum rule "strict-typing". Home Assistant hands its names on from
+# the component packages without listing them, hence implicit_reexport.
+[tool.mypy]
+strict = true
+implicit_reexport = true
+enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]

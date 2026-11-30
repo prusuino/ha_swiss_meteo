@@ -29,7 +29,7 @@ from .const import (
     CONF_STATION_NAME,
     USER_AGENT,
 )
-from .coordinator import EntryData
+from .coordinator import EntryData, Series
 
 
 REDACTED = "**REDACTED**"
@@ -54,7 +54,7 @@ def _configured(station: str | None) -> str | None:
     return REDACTED if station else station
 
 
-def _read(values: dict | None) -> dict[str, bool] | None:
+def _read(values: dict[str, Any] | None) -> dict[str, bool] | None:
     """Per parameter whether a value was read, not the value."""
     return None if values is None else {key: value is not None for key, value in values.items()}
 
@@ -63,7 +63,7 @@ def _hidden(value: Any) -> Any:
     return REDACTED if value is not None else None
 
 
-def _series_summary(series: dict) -> dict[str, Any]:
+def _series_summary(series: dict[str, Series]) -> dict[str, Any]:
     return {
         param: {
             "rows": len(values),

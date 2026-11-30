@@ -265,4 +265,5 @@ def national(hass: HomeAssistant) -> NationalData:
     """The one store of the map's layers."""
     if _DATA_KEY not in hass.data:
         hass.data[_DATA_KEY] = NationalData(hass)
-    return hass.data[_DATA_KEY]
+    data: NationalData = hass.data[_DATA_KEY]
+    return data
