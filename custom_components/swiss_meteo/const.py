@@ -50,6 +50,15 @@ CONF_RADAR = "radar"  # radar nowcast (PRECIP composite every 5 min) on/off
 CONF_OPEN_METEO = "open_meteo"  # air quality, UV index, pollen forecast from Open-Meteo (opt-in)
 CONF_GUST_THRESHOLD = "gust_threshold"  # km/h for "strong wind expected"
 DEFAULT_GUST_THRESHOLD = 60.0
+# Asked when another weather station is chosen: what becomes of the long-term
+# statistics the sensors have from the station before. Not stored in the entry;
+# a "rewrite" is noted in hass.data and done once by the setup that follows.
+CONF_HISTORY = "history"
+CONF_HISTORY_YEARS = "history_years"
+HISTORY_KEEP = "keep"
+HISTORY_REWRITE = "rewrite"
+DEFAULT_HISTORY_YEARS = 3
+DATA_PENDING_REWRITE = f"{DOMAIN}_pending_rewrite"
 
 POINT_TYPE_STATION = 1
 POINT_TYPE_POSTAL = 2

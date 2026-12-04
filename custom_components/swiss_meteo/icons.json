@@ -220,6 +220,9 @@
       "tomorrow_max_gust": {
         "default": "mdi:weather-windy"
       },
+      "max_gust_next_24h": {
+        "default": "mdi:weather-windy"
+      },
       "fog": {
         "default": "mdi:weather-fog"
       }

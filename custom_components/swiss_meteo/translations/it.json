@@ -64,6 +64,17 @@
         "data_description": {
           "precip_station": "Oltre alle stazioni meteo, MeteoSvizzera gestisce circa 140 pluviometri automatici in altri luoghi. Se ne viene scelto uno qui, le precipitazioni misurate provengono da esso; temperatura, vento, pressione e tutti gli altri valori continuano a provenire dalla stazione meteo. Ne viene proposto uno quando è più vicino della stazione meteo. «–» mantiene le precipitazioni della stazione meteo."
         }
+      },
+      "reconfigure_history": {
+        "title": "Statistiche della stazione meteo",
+        "description": "Hai scelto un'altra stazione meteo ({station}). I sensori della stazione mantengono i loro ID entità; le statistiche a lungo termine provengono quindi finora dalla stazione precedente.",
+        "data": {
+          "history": "Statistiche a lungo termine",
+          "history_years": "Anni da riscrivere"
+        },
+        "data_description": {
+          "history": "Mantieni lascia le statistiche come sono: i grafici proseguono da ora con la nuova stazione. Riscrivi legge, dopo il ricaricamento, l'archivio orario della nuova stazione e lo scrive sopra le statistiche degli anni scelti (circa 8 MB per ogni decennio toccato, una sola volta); gli anni precedenti e la cronologia a breve termine degli ultimi giorni restano come sono."
+        }
       }
     },
     "abort": {
@@ -94,6 +105,17 @@
         "data_description": {
           "precip_station": "Un pluviometro della rete di misura delle precipitazioni di MeteoSvizzera (sono elencati gli otto più vicini al punto di previsione). Le precipitazioni misurate provengono allora da esso, tutti gli altri valori continuano a provenire dalla stazione meteo. «–» mantiene le precipitazioni della stazione meteo.",
           "open_meteo": "Facoltativo. Aggiunge valori modellati dall'API libera Open-Meteo (Copernicus CAMS, griglia di circa 11 km) come dispositivo separato. Non sono né misurazioni né dati ufficiali di MeteoSvizzera. Finché l'opzione è attiva, le coordinate del punto di previsione (arrotondate a circa un chilometro) vengono inviate una volta all'ora a open-meteo.com."
+        }
+      },
+      "history": {
+        "title": "Statistiche della stazione meteo",
+        "description": "Hai scelto un'altra stazione meteo ({station}). I sensori della stazione mantengono i loro ID entità; le statistiche a lungo termine provengono quindi finora dalla stazione precedente.",
+        "data": {
+          "history": "Statistiche a lungo termine",
+          "history_years": "Anni da riscrivere"
+        },
+        "data_description": {
+          "history": "Mantieni lascia le statistiche come sono: i grafici proseguono da ora con la nuova stazione. Riscrivi legge, dopo il ricaricamento, l'archivio orario della nuova stazione e lo scrive sopra le statistiche degli anni scelti (circa 8 MB per ogni decennio toccato, una sola volta); gli anni precedenti e la cronologia a breve termine degli ultimi giorni restano come sono."
         }
       }
     },
@@ -420,6 +442,12 @@
       "options": {
         "hourly": "Orario",
         "daily": "Giornaliero"
+      }
+    },
+    "history": {
+      "options": {
+        "keep": "Mantieni (prosegui da ora con la nuova stazione)",
+        "rewrite": "Riscrivi dall'archivio della nuova stazione"
       }
     },
     "values": {
@@ -760,6 +788,9 @@
       },
       "tomorrow_max_gust": {
         "name": "Raffica massima domani"
+      },
+      "max_gust_next_24h": {
+        "name": "Raffica massima prossime 24 h"
       },
       "fog": {
         "name": "Nebbia",

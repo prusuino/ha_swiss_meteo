@@ -18,6 +18,7 @@ from custom_components.swiss_meteo.const import (
     CONF_POLLEN_STATION,
     CONF_PRECIP_STATION,
     CONF_STATION,
+    DATA_PENDING_REWRITE,
     DOMAIN,
 )
 from custom_components.swiss_meteo.ogd import Point, Station
@@ -152,8 +153,14 @@ async def test_reconfigure_moves_the_entry(hass: HomeAssistant, enable_custom_in
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"point": "2:301100", "station": "BER", "pollen_station": "none"}
     )
+    # another weather station: what about the statistics of the one before?
+    assert (result["type"], result["step_id"]) == (FlowResultType.FORM, "reconfigure_history")
+    assert result["description_placeholders"] == {"station": "Bern / Zollikofen"}
+    assert entry.data[CONF_STATION] == "SMA"  # nothing changed yet
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"history": "rewrite", "history_years": 5})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
+    assert hass.data[DATA_PENDING_REWRITE] == {entry.entry_id: 5}
 
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
     assert entry.title == "3011 Bern"

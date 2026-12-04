@@ -13,7 +13,7 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -25,6 +25,8 @@ except ImportError:  # pragma: no cover - older Home Assistant
 from .const import (
     CONF_EXTENDED,
     CONF_GUST_THRESHOLD,
+    CONF_HISTORY,
+    CONF_HISTORY_YEARS,
     CONF_HOURLY,
     CONF_OPEN_METEO,
     CONF_POINT_HEIGHT,
@@ -41,8 +43,12 @@ from .const import (
     CONF_STATION,
     CONF_STATION_NAME,
     CONF_WARNINGS,
+    DATA_PENDING_REWRITE,
     DEFAULT_GUST_THRESHOLD,
+    DEFAULT_HISTORY_YEARS,
     DOMAIN,
+    HISTORY_KEEP,
+    HISTORY_REWRITE,
     POINT_TYPE_MOUNTAIN,
     POINT_TYPE_POSTAL,
     POINT_TYPE_STATION,
@@ -73,6 +79,31 @@ _STATION_KEYS = (
     CONF_POLLEN_STATION,
     CONF_POLLEN_STATION_NAME,
 )
+
+
+def _history_schema() -> vol.Schema:
+    """What to do with the statistics of the station before."""
+    return vol.Schema(
+        {
+            vol.Required(CONF_HISTORY, default=HISTORY_KEEP): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[HISTORY_KEEP, HISTORY_REWRITE], mode=selector.SelectSelectorMode.LIST, translation_key=CONF_HISTORY
+                )
+            ),
+            vol.Required(CONF_HISTORY_YEARS, default=DEFAULT_HISTORY_YEARS): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=1, max=20, step=1, mode=selector.NumberSelectorMode.BOX)
+            ),
+        }
+    )
+
+
+def _note_history_choice(hass: HomeAssistant, entry_id: str, user_input: dict[str, Any]) -> None:
+    """Remember a chosen rewrite for the setup that follows the change."""
+    pending: dict[str, int] = hass.data.setdefault(DATA_PENDING_REWRITE, {})
+    if user_input.get(CONF_HISTORY) == HISTORY_REWRITE:
+        pending[entry_id] = int(user_input.get(CONF_HISTORY_YEARS, DEFAULT_HISTORY_YEARS))
+    else:
+        pending.pop(entry_id, None)
 
 
 def _point_label(distance: float, point: Point) -> str:
@@ -172,6 +203,8 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
         self._matches: list[Point] = []
         # The entry being reconfigured; None while setting up a new one.
         self._entry: ConfigEntry | None = None
+        # The reconfigure choice, held while the history question is open.
+        self._chosen: tuple[Point, Station | None, PollenStation | None, Station | None] | None = None
 
     # ------------------------------------------------------------ shared
 
@@ -279,6 +312,10 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
             precip = next((s for _d, s in self._precip if s.abbr == precip_abbr), None)
             pollen_abbr = user_input.get(CONF_POLLEN_STATION, NO_STATION)
             pollen = next((p for _d, p in self._pollen if p.abbr == pollen_abbr), None)
+            if self._entry is not None and station is not None and station.abbr != self._current(CONF_STATION):
+                # another weather station: ask about the statistics first
+                self._chosen = (point, station, pollen, precip)
+                return await self.async_step_reconfigure_history()
             return await self._async_finish(point, station, pollen, precip)
 
         point_options = [
@@ -430,6 +467,17 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure_place(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._async_place_form("reconfigure_place", user_input)
 
+    async def async_step_reconfigure_history(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Another weather station was chosen: keep the statistics, or
+        rewrite them from the archive of the new station."""
+        assert self._entry is not None and self._chosen is not None
+        if user_input is not None:
+            _note_history_choice(self.hass, self._entry.entry_id, user_input)
+            return await self._async_finish(*self._chosen)
+        return self.async_show_form(
+            step_id="reconfigure_history", data_schema=_history_schema(), description_placeholders={"station": self._chosen[1].name if self._chosen[1] else ""}
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> SwissMeteoOptionsFlow:
@@ -438,6 +486,19 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class SwissMeteoOptionsFlow(OptionsFlow):
     """Hourly forecast on/off, extended values on/off, other stations."""
+
+    def __init__(self) -> None:
+        self._options: dict[str, Any] = {}
+
+    async def async_step_history(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Another weather station was chosen: keep the statistics, or
+        rewrite them from the archive of the new station."""
+        if user_input is not None:
+            _note_history_choice(self.hass, self.config_entry.entry_id, user_input)
+            return self.async_create_entry(title="", data=self._options)
+        return self.async_show_form(
+            step_id="history", data_schema=_history_schema(), description_placeholders={"station": self._options.get(CONF_STATION_NAME, "")}
+        )
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self.config_entry
@@ -481,6 +542,10 @@ class SwissMeteoOptionsFlow(OptionsFlow):
                 CONF_POLLEN_STATION: "" if pollen_abbr == NO_STATION else pollen_abbr,
                 CONF_POLLEN_STATION_NAME: pollen_name,
             }
+            before = entry.options.get(CONF_STATION, entry.data.get(CONF_STATION, ""))
+            if options[CONF_STATION] and options[CONF_STATION] != before:
+                self._options = options
+                return await self.async_step_history()
             return self.async_create_entry(title="", data=options)
 
         current_station = entry.options.get(CONF_STATION, entry.data.get(CONF_STATION, "")) or NO_STATION

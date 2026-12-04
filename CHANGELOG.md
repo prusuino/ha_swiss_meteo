@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0 — 2026-12-04
+
+- **The forecast survives a restart.** The run in use is kept in Home Assistant's storage. After a restart, an update or a reload the weather entity and the forecast sensors show it at once, and nothing is read again until MeteoSwiss publishes the next run — a restart cost about a megabyte and some hundred requests before. If MeteoSwiss cannot be reached at the start, the kept run is shown as long as it is younger than twelve hours. The attribute `restored` of the forecast run sensor tells when that is the case. The file is written when Home Assistant stops and when the entry is unloaded, otherwise at most every six hours.
+- **Another weather station: keep or rewrite the statistics.** Picking another weather station in Configure or Reconfigure now asks what becomes of the long-term statistics the sensors have from the station before: keep them, or rewrite the last 1 to 20 years from the hourly archive of the new station. The rewrite runs once in the background after the reload. See *Station history* in the README.
+- **New: strongest gust of the coming 24 hours.** One more sensor next to today's and tomorrow's strongest gust: the strongest of the next 24 hours across midnight, with its hour as the attribute `at`. It works without the hourly forecast as well.
+
 ## 1.11.1 — 2026-11-30
 
 - **The card updates itself.** The card file is now served so that the browser asks Home Assistant on every page load whether it has changed, and gets a short "not modified" until an update of the integration brings a new one. A new version of the card so arrives on its own, without a hard reload. The resource URL needs no `?v=…`; existing resource entries keep working.

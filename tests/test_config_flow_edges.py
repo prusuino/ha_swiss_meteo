@@ -10,7 +10,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.swiss_meteo.config_flow import SwissMeteoConfigFlow, search_points
-from custom_components.swiss_meteo.const import DOMAIN
+from custom_components.swiss_meteo.const import DATA_PENDING_REWRITE, DOMAIN
 from custom_components.swiss_meteo.ogd import OgdError, Point
 
 from .test_config_flow import BERN, POINTS, SAENTIS, ZURICH, fake_lists  # noqa: F401  (fixture)
@@ -158,7 +158,12 @@ async def test_reconfigure_starts_from_the_current_choices(hass: HomeAssistant, 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"point": "2:800100", "station": "BER", "pollen_station": "none"}
     )
+    assert result["step_id"] == "reconfigure_history"
+    assert defaults(result) == {"history": "keep", "history_years": 3}
+    hass.data[DATA_PENDING_REWRITE] = {entry.entry_id: 9}  # left over from a dialog before
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"history": "keep", "history_years": 3})
     assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "reconfigure_successful")
+    assert hass.data[DATA_PENDING_REWRITE] == {}
     assert (entry.unique_id, entry.title) == ("2-800100", "8001 Zürich")
     assert (entry.data["station"], entry.data["station_name"]) == ("BER", "Bern / Zollikofen")
     assert (entry.data["pollen_station"], entry.data["pollen_station_name"]) == ("", "")
@@ -205,6 +210,12 @@ async def test_options_form(hass: HomeAssistant, enable_custom_integrations, fak
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {**OPTIONS, "hourly": False, "gust_threshold": 55, "station": "BER", "pollen_station": "PBE", "open_meteo": True}
     )
+    # another weather station: what about the statistics of the one before?
+    assert (result["type"], result["step_id"]) == (FlowResultType.FORM, "history")
+    assert result["description_placeholders"] == {"station": "Bern / Zollikofen"}
+    assert defaults(result) == {"history": "keep", "history_years": 3}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"history": "rewrite", "history_years": 10})
+    assert hass.data[DATA_PENDING_REWRITE] == {entry.entry_id: 10}
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
         "hourly": False, "extended": False, "warnings": True, "radar": True, "open_meteo": True, "gust_threshold": 55.0,

@@ -146,6 +146,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "loaded": data is not None,
             "last_update_success": data.forecast.last_update_success if data else None,
             "run": snap.run.isoformat() if snap and snap.run else None,
+            "restored": data.forecast.restored if data else None,
             "daily_fetched": snap.daily_fetched.isoformat() if snap and snap.daily_fetched else None,
             "hourly_fetched": snap.hourly_fetched.isoformat() if snap and snap.hourly_fetched else None,
             "missing": snap.missing if snap else None,

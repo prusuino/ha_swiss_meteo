@@ -64,6 +64,17 @@
         "data_description": {
           "precip_station": "MétéoSuisse exploite, en plus des stations météo, environ 140 pluviomètres automatiques à d'autres endroits. Si l'un d'eux est choisi ici, les précipitations mesurées en proviennent ; la température, le vent, la pression et toutes les autres valeurs continuent de provenir de la station météo. Un pluviomètre est proposé lorsqu'il est plus proche que la station météo. « – » conserve les précipitations de la station météo."
         }
+      },
+      "reconfigure_history": {
+        "title": "Statistiques de la station météo",
+        "description": "Vous avez choisi une autre station météo ({station}). Les capteurs de la station gardent leurs identifiants d'entité ; leurs statistiques à long terme proviennent donc jusqu'ici de la station précédente.",
+        "data": {
+          "history": "Statistiques à long terme",
+          "history_years": "Années à réécrire"
+        },
+        "data_description": {
+          "history": "Conserver laisse les statistiques telles quelles : les graphiques continuent dès maintenant avec la nouvelle station. Réécrire lit, après le rechargement, l'archive horaire de la nouvelle station et l'écrit par-dessus les statistiques des années choisies (environ 8 Mo par décennie entamée, une seule fois) ; les années plus anciennes et l'historique à court terme des derniers jours restent tels quels."
+        }
       }
     },
     "abort": {
@@ -94,6 +105,17 @@
         "data_description": {
           "precip_station": "Un pluviomètre du réseau de mesure des précipitations de MétéoSuisse (les huit plus proches du point de prévision sont listés). Les précipitations mesurées en proviennent alors, toutes les autres valeurs continuent de provenir de la station météo. « – » conserve les précipitations de la station météo.",
           "open_meteo": "Facultatif. Ajoute des valeurs modélisées de l'API libre Open-Meteo (Copernicus CAMS, grille d'environ 11 km) sous forme d'appareil séparé. Ce ne sont ni des mesures ni des données officielles de MétéoSuisse. Tant que l'option est activée, les coordonnées du point de prévision (arrondies à environ un kilomètre) sont envoyées une fois par heure à open-meteo.com."
+        }
+      },
+      "history": {
+        "title": "Statistiques de la station météo",
+        "description": "Vous avez choisi une autre station météo ({station}). Les capteurs de la station gardent leurs identifiants d'entité ; leurs statistiques à long terme proviennent donc jusqu'ici de la station précédente.",
+        "data": {
+          "history": "Statistiques à long terme",
+          "history_years": "Années à réécrire"
+        },
+        "data_description": {
+          "history": "Conserver laisse les statistiques telles quelles : les graphiques continuent dès maintenant avec la nouvelle station. Réécrire lit, après le rechargement, l'archive horaire de la nouvelle station et l'écrit par-dessus les statistiques des années choisies (environ 8 Mo par décennie entamée, une seule fois) ; les années plus anciennes et l'historique à court terme des derniers jours restent tels quels."
         }
       }
     },
@@ -420,6 +442,12 @@
       "options": {
         "hourly": "Horaire",
         "daily": "Journalier"
+      }
+    },
+    "history": {
+      "options": {
+        "keep": "Conserver (continuer dès maintenant avec la nouvelle station)",
+        "rewrite": "Réécrire à partir de l'archive de la nouvelle station"
       }
     },
     "values": {
@@ -760,6 +788,9 @@
       },
       "tomorrow_max_gust": {
         "name": "Rafale maximale demain"
+      },
+      "max_gust_next_24h": {
+        "name": "Rafale maximale 24 h à venir"
       },
       "fog": {
         "name": "Brouillard",

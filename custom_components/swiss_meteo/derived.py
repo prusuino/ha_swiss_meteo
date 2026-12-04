@@ -214,6 +214,18 @@ def strongest_gust(snap: ForecastSnapshot, day: date) -> tuple[datetime, float] 
     return best
 
 
+def strongest_gust_ahead(snap: ForecastSnapshot, hours: int) -> tuple[datetime, float] | None:
+    """The strongest hourly gust peak (km/h) of the coming `hours` hours,
+    whatever the calendar day: (hour start, km/h), the earliest of equals."""
+    start = hour_floor(dt_util.utcnow())
+    end = start + timedelta(hours=hours)
+    best: tuple[datetime, float] | None = None
+    for ts, v in (snap.hourly or snap.companions).get("fu3010h1") or []:
+        if v is not None and start <= ts < end and (best is None or v > best[1]):
+            best = (ts, v)
+    return best
+
+
 def dry_window(snap: ForecastSnapshot, from_hour: int, min_temperature: float) -> dict[str, Any] | None:
     """The longest run of dry hours left today between `from_hour` and
     20:00: no precipitation, a low chance of rain and warm enough. None

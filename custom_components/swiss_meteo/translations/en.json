@@ -64,6 +64,17 @@
         "data_description": {
           "precip_station": "Besides the weather stations, MeteoSwiss runs about 140 automatic rain gauges at other places. With a gauge chosen here, the measured precipitation comes from it; temperature, wind, pressure and all other values still come from the weather station. One is suggested when it is nearer than the weather station. \"–\" keeps the precipitation of the weather station."
         }
+      },
+      "reconfigure_history": {
+        "title": "Statistics of the weather station",
+        "description": "You chose another weather station ({station}). The station sensors keep their entity ids, so their long-term statistics so far come from the station before.",
+        "data": {
+          "history": "Long-term statistics",
+          "history_years": "Years to rewrite"
+        },
+        "data_description": {
+          "history": "Keep leaves the statistics as they are: the graphs continue with the new station from now on. Rewrite reads the hourly archive of the new station after the reload and writes it over the statistics of the chosen years (about 8 MB for every decade the years reach into, once); older years and the short-term history of the last days stay as they are."
+        }
       }
     },
     "abort": {
@@ -94,6 +105,17 @@
         "data_description": {
           "precip_station": "A rain gauge of the MeteoSwiss precipitation network (the eight nearest to the forecast point are listed). The measured precipitation then comes from it, all other values still from the weather station. \"–\" keeps the precipitation of the weather station.",
           "open_meteo": "Optional. Adds modelled values from the free Open-Meteo API (Copernicus CAMS, a grid of about 11 km) as a separate device. They are neither measurements nor official MeteoSwiss data. While switched on, the coordinates of the forecast point (rounded to about a kilometre) are sent to open-meteo.com once an hour."
+        }
+      },
+      "history": {
+        "title": "Statistics of the weather station",
+        "description": "You chose another weather station ({station}). The station sensors keep their entity ids, so their long-term statistics so far come from the station before.",
+        "data": {
+          "history": "Long-term statistics",
+          "history_years": "Years to rewrite"
+        },
+        "data_description": {
+          "history": "Keep leaves the statistics as they are: the graphs continue with the new station from now on. Rewrite reads the hourly archive of the new station after the reload and writes it over the statistics of the chosen years (about 8 MB for every decade the years reach into, once); older years and the short-term history of the last days stay as they are."
         }
       }
     },
@@ -420,6 +442,12 @@
       "options": {
         "hourly": "Hourly",
         "daily": "Daily"
+      }
+    },
+    "history": {
+      "options": {
+        "keep": "Keep (continue with the new station from now on)",
+        "rewrite": "Rewrite from the archive of the new station"
       }
     },
     "values": {
@@ -760,6 +788,9 @@
       },
       "tomorrow_max_gust": {
         "name": "Tomorrow Strongest Gust"
+      },
+      "max_gust_next_24h": {
+        "name": "Strongest Gust Next 24 h"
       },
       "fog": {
         "name": "Fog",

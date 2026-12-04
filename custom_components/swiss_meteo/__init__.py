@@ -23,9 +23,19 @@ except ImportError:  # pragma: no cover - older Home Assistant
     import voluptuous as vol  # type: ignore[no-redef]
 
 from .issues import async_clear_entry_issues
-from .const import CONF_OPEN_METEO, CONF_POLLEN_STATION, CONF_PRECIP_STATION, CONF_RADAR, CONF_STATION, CONF_WARNINGS, DOMAIN, STATION_PARAMS
+from .const import (
+    CONF_OPEN_METEO,
+    CONF_POLLEN_STATION,
+    CONF_PRECIP_STATION,
+    CONF_RADAR,
+    CONF_STATION,
+    CONF_WARNINGS,
+    DATA_PENDING_REWRITE,
+    DOMAIN,
+    STATION_PARAMS,
+)
 from .climatology import ClimateCoordinator, climate_store
-from .coordinator import EntryData, ForecastCoordinator, PrecipCoordinator, StationCoordinator, hints_store
+from .coordinator import EntryData, ForecastCoordinator, PrecipCoordinator, StationCoordinator, forecast_store, hints_store
 from .device import entry_suffix, open_meteo_identifier
 from .fog import FogCoordinator
 from .frontend import async_serve_frontend
@@ -79,27 +89,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         if call.data["resolution"] == "hourly" and call.data["years"] > HOURLY_MAX_YEARS:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="hourly_years")
         groups = set(call.data.get("values") or GROUPS)
-        units = {key: (unit or None) for _col, (key, unit) in STATION_PARAMS.items()}
-        forecast = data.forecast
-
-        def account(requests: int, nbytes: int) -> None:
-            if forecast.data is not None:
-                forecast._account(forecast.data, requests, nbytes)
-                forecast.async_update_listeners()
-
         try:
-            return await async_import_history(
-                hass,
-                station=data.station.station if data.station else "",
-                precip_station=data.precip.station if data.precip else "",
-                entry_id=entry.entry_id,
-                statistic_prefix=entry_suffix(entry),
-                units=units,
-                years=call.data["years"],
-                resolution=call.data["resolution"],
-                groups=groups,
-                account=account,
-            )
+            return await _async_import(hass, entry, data, call.data["years"], call.data["resolution"], groups)
         except HistoryError as err:
             raise HomeAssistantError(str(err), translation_domain=DOMAIN, translation_key="history_import_failed", translation_placeholders={"error": str(err)}) from err
 
@@ -177,6 +168,49 @@ async def ws_map(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     data = national(hass)
     result = await (data.async_forecast(account) if msg["layer"] == "weather" else data.async_radar(account))
     connection.send_result(msg["id"], result)
+
+
+async def _async_import(
+    hass: HomeAssistant, entry: ConfigEntry, data: EntryData, years: int, resolution: str, groups: set[str], weather_station_only: bool = False
+) -> dict[str, Any]:
+    """Read the archive of the entry's stations into the statistics."""
+    units = {key: (unit or None) for _col, (key, unit) in STATION_PARAMS.items()}
+    forecast = data.forecast
+
+    def account(requests: int, nbytes: int) -> None:
+        if forecast.data is not None:
+            forecast._account(forecast.data, requests, nbytes)
+            forecast.async_update_listeners()
+
+    return await async_import_history(
+        hass,
+        station=data.station.station if data.station else "",
+        precip_station=data.precip.station if data.precip and not weather_station_only else "",
+        entry_id=entry.entry_id,
+        statistic_prefix=entry_suffix(entry),
+        units=units,
+        years=years,
+        resolution=resolution,
+        groups=groups,
+        account=account,
+    )
+
+
+async def _async_rewrite_statistics(hass: HomeAssistant, entry: SwissMeteoConfigEntry, years: int) -> None:
+    """Another weather station was chosen and its history asked for: the
+    hourly statistics of the last `years` years are written anew from its
+    archive, over those the sensors had from the station before. The rain
+    gauge of the precipitation network, when there is one, did not change."""
+    data = entry.runtime_data
+    groups = set(GROUPS)
+    if data.precip is not None:
+        groups.discard("precipitation")
+    try:
+        summary = await _async_import(hass, entry, data, years, "hourly", groups, weather_station_only=True)
+    except HistoryError as err:
+        _LOGGER.warning("Entry %s: the statistics were not rewritten from the new station, run the import_history action again: %s", entry_suffix(entry), err)
+        return
+    _LOGGER.info("Entry %s: %d statistics rewritten from station %s, years: %d", entry_suffix(entry), len(summary["statistics"]), summary["station"], years)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -> bool:
@@ -268,6 +302,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
     await async_serve_frontend(hass)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # asked for in the dialog that chose another weather station
+    years = hass.data.get(DATA_PENDING_REWRITE, {}).pop(entry.entry_id, None)
+    if years and station is not None:
+        entry.async_create_background_task(hass, _async_rewrite_statistics(hass, entry, years), f"{DOMAIN} statistics of the new station")
     return True
 
 
@@ -279,11 +317,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) 
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         async_clear_entry_issues(hass, entry.entry_id)
+        # the run goes along into the next setup (a reload after new options)
+        await entry.runtime_data.forecast.async_save_forecast()
     return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -> None:
     """The entry is gone: so is what was remembered about its forecast files."""
     await hints_store(hass, entry.entry_id).async_remove()
+    await forecast_store(hass, entry.entry_id).async_remove()
     await climate_store(hass, entry.entry_id).async_remove()
 

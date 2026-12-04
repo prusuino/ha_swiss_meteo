@@ -73,6 +73,7 @@ from .derived import (
     pressure_trend,
     rain_probability,
     strongest_gust,
+    strongest_gust_ahead,
     window_sum,
 )
 from .fog import STATES as FOG_STATES, FogCoordinator
@@ -270,6 +271,7 @@ _DERIVED_META: dict[str, tuple[SensorDeviceClass | None, str | None, bool]] = {
     "tomorrow_precipitation_probability": (None, PERCENTAGE, True),
     "today_max_gust": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
     "tomorrow_max_gust": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
+    "max_gust_next_24h": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
 }
 DERIVED_KEYS = tuple(_DERIVED_META)
 # These work without the hourly forecast: from the daily files (mean from
@@ -283,6 +285,7 @@ _DAILY_ONLY_KEYS = (
     "tomorrow_precipitation_probability",
     "today_max_gust",
     "tomorrow_max_gust",
+    "max_gust_next_24h",
 )
 
 
@@ -302,7 +305,7 @@ class DerivedSensor(_Base[ForecastCoordinator]):
         self._attr_entity_registry_enabled_default = enabled
         if device_class != SensorDeviceClass.TIMESTAMP:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-            self._attr_suggested_display_precision = 0 if key.endswith(("_probability", "_max_gust")) else 1
+            self._attr_suggested_display_precision = 0 if key.endswith("_probability") or "max_gust" in key else 1
 
     def _day(self) -> date:
         day = dt_util.now().date()
@@ -331,6 +334,9 @@ class DerivedSensor(_Base[ForecastCoordinator]):
         if key.endswith("_max_gust"):
             peak = strongest_gust(snap, self._day())
             return peak[1] if peak else None
+        if key == "max_gust_next_24h":
+            peak = strongest_gust_ahead(snap, 24)
+            return peak[1] if peak else None
         if key == "next_rain":
             hit = next_rain(snap)
             return hit[0] if hit else None
@@ -348,6 +354,9 @@ class DerivedSensor(_Base[ForecastCoordinator]):
             return {"hours_in_forecast": hours_covered(snap, self._day())}
         if key.endswith("_max_gust"):
             peak = strongest_gust(snap, self._day())
+            return {"at": dt_util.as_local(peak[0]).isoformat() if peak else None}
+        if key == "max_gust_next_24h":
+            peak = strongest_gust_ahead(snap, 24)
             return {"at": dt_util.as_local(peak[0]).isoformat() if peak else None}
         if key == "next_rain":
             hit = next_rain(snap)
@@ -752,6 +761,7 @@ class ForecastRunSensor(_Base[ForecastCoordinator]):
             "parameters_daily": sorted(snap.daily),
             "parameters_hourly": sorted(snap.hourly),
             "missing": snap.missing,
+            "restored": self.coordinator.restored,
         }
 
 

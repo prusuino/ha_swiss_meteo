@@ -6,7 +6,11 @@ The forecast coordinator wakes every 15 minutes but reads only when a new
 model run has appeared (one HEAD request tells). The daily values are
 read at most every three hours — they change little from run to run — and
 the hourly values with every new run; what a read cost is kept for the
-diagnostics entities, so the traffic stays visible."""
+diagnostics entities, so the traffic stays visible.
+
+The forecast itself is kept in .storage as well: after a restart or a
+reload the entities show the run they had, and nothing is read again
+until MeteoSwiss publishes the next one."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -106,6 +110,36 @@ def hints_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, HINTS_STORAGE_VERSION, f"{DOMAIN}.hints_{entry_id}")
 
 
+# The run the entities show, kept so that a restart does not read it again
+# (about a megabyte and some hundred requests otherwise). It is written when
+# Home Assistant stops and when the entry is unloaded; while running, at most
+# once in this many seconds, so that a power cut costs one ordinary read.
+FORECAST_STORAGE_VERSION = 1
+_FORECAST_SAVE_DELAY = 6 * 3600
+
+
+def forecast_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    return Store(hass, FORECAST_STORAGE_VERSION, f"{DOMAIN}.forecast_{entry_id}")
+
+
+def _series_out(series: dict[str, Series]) -> dict[str, list[list[float | None]]]:
+    return {param: [[ts.timestamp(), value] for ts, value in rows] for param, rows in series.items()}
+
+
+def _series_in(raw: Any) -> dict[str, Series]:
+    """The stored series; anything that does not look like them raises."""
+    if not isinstance(raw, dict):
+        raise TypeError("series")
+    out: dict[str, Series] = {}
+    for param, rows in raw.items():
+        out[str(param)] = [(datetime.fromtimestamp(float(ts), tz=UTC), None if value is None else float(value)) for ts, value in rows]
+    return out
+
+
+def _time_in(raw: Any) -> datetime | None:
+    return None if raw is None else datetime.fromtimestamp(float(raw), tz=UTC)
+
+
 class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
     """The local forecast of the entry's point."""
 
@@ -122,6 +156,9 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         self._hints_store = hints_store(hass, entry.entry_id)
         self._hints_loaded = False
         self._save_pending = False
+        self._forecast_store = forecast_store(hass, entry.entry_id)
+        self._forecast_save_pending = False
+        self.restored = False  # the run shown comes from .storage, not from a read of this session
 
     async def _async_load_hints(self) -> None:
         """The hints of the last session, if they are for this point."""
@@ -157,6 +194,58 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         if snap.traffic_day is not None:
             stored["traffic"] = {"day": snap.traffic_day.isoformat(), "requests": snap.requests_today, "bytes": snap.bytes_today}
         return stored
+
+    def _forecast_to_store(self) -> dict[str, Any]:
+        self._forecast_save_pending = False
+        snap = self._snapshot
+        return {
+            "point": list(self.point),
+            "hourly_enabled": self.hourly_enabled,
+            "extended_enabled": self.extended_enabled,
+            "run": snap.run.timestamp() if snap.run else None,
+            "daily": _series_out(snap.daily),
+            "hourly": _series_out(snap.hourly),
+            "companions": _series_out(snap.companions),
+            "daily_fetched": snap.daily_fetched.timestamp() if snap.daily_fetched else None,
+            "hourly_fetched": snap.hourly_fetched.timestamp() if snap.hourly_fetched else None,
+            "missing": snap.missing,
+        }
+
+    async def _async_load_forecast(self) -> None:
+        """The run of the last session, when it is for this point, was read
+        with the same settings and is still recent enough to show."""
+        try:
+            stored = await self._forecast_store.async_load()
+            if not isinstance(stored, dict):
+                return
+            if (
+                stored.get("point") != list(self.point)
+                or stored.get("hourly_enabled") is not self.hourly_enabled
+                or stored.get("extended_enabled") is not self.extended_enabled
+            ):
+                return
+            run = _time_in(stored.get("run"))
+            daily = _series_in(stored.get("daily"))
+            hourly = _series_in(stored.get("hourly"))
+            companions = _series_in(stored.get("companions"))
+            daily_fetched = _time_in(stored.get("daily_fetched"))
+            hourly_fetched = _time_in(stored.get("hourly_fetched"))
+            missing = [str(param) for param in stored.get("missing") or []]
+        except Exception as err:  # noqa: BLE001 - a damaged file only costs one read
+            _LOGGER.debug("Stored forecast not read: %s", err)
+            return
+        if run is None or not daily or dt_util.utcnow() - run > _FORECAST_MAX_AGE:
+            return
+        snap = self._snapshot
+        snap.run, snap.daily, snap.hourly, snap.companions = run, daily, hourly, companions
+        snap.daily_fetched, snap.hourly_fetched, snap.missing = daily_fetched, hourly_fetched, missing
+        self.restored = True
+        _LOGGER.debug("Forecast run %s taken from the last session", run)
+
+    async def async_save_forecast(self) -> None:
+        """Write the run now (the entry is unloaded)."""
+        if self._snapshot.run is not None:
+            await self._forecast_store.async_save(self._forecast_to_store())
 
     async def _async_update_data(self) -> ForecastSnapshot:
         # A kept run is not a failure; only a refresh that leaves the entity
@@ -195,6 +284,7 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         session = async_get_clientsession(self.hass)
         if not self._hints_loaded:
             await self._async_load_hints()
+            await self._async_load_forecast()
         snap = self._snapshot
         now = dt_util.utcnow()
         try:
@@ -257,8 +347,12 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             raise UpdateFailed(str(err), translation_domain=DOMAIN, translation_key="read_failed", translation_placeholders={"error": str(err)}) from err
         snap.run = run
         snap.missing = missing
+        self.restored = False
         self._save_pending = True
         self._hints_store.async_delay_save(self._hints_to_store, _HINTS_SAVE_DELAY)
+        if not self._forecast_save_pending:
+            self._forecast_save_pending = True
+            self._forecast_store.async_delay_save(self._forecast_to_store, _FORECAST_SAVE_DELAY)
         if missing:
             _LOGGER.debug("Run %s: parameters not read: %s", run, ", ".join(missing))
         return snap
