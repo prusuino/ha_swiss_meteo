@@ -49,6 +49,7 @@ CONF_WARNINGS = "warnings"  # official warnings (MeteoAlarm) on/off
 CONF_RADAR = "radar"  # radar nowcast (PRECIP composite every 5 min) on/off
 CONF_OPEN_METEO = "open_meteo"  # air quality, UV index, pollen forecast from Open-Meteo (opt-in)
 CONF_GUST_THRESHOLD = "gust_threshold"  # km/h for "strong wind expected"
+CONF_OWN_TEMPERATURE = "own_temperature"  # the user's outdoor temperature sensor, "" for none
 DEFAULT_GUST_THRESHOLD = 60.0
 # Asked when another weather station is chosen: what becomes of the long-term
 # statistics the sensors have from the station before. Not stored in the entry;

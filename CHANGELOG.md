@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.13.0 — 2026-12-05
+
+- **New: the local forecast — corrected by your own outdoor sensor.** Name an outdoor temperature sensor of yours in Configure, and the integration learns how your place differs from the forecast point: every hour the mean of the sensor is compared with what the forecast said for that hour, and the mean difference is kept per hour of the day and for clear and cloudy skies. After two days it is added to the hourly forecast. New entities: the local forecast temperature (with the next 48 hours as an attribute), the local night minimum, tomorrow's local minimum and maximum, and **Frost tonight (local)** — the frost sensor for a garden that is colder than the forecast point.
+- **New: how far the forecast was off.** Two diagnostic sensors score the forecast made 24 hours ahead against your sensor over the last 30 days: the mean absolute error as published, and with the local correction. A third shows the correction in force and what was learned by hour of the day.
+- **Nothing is read or sent for it.** The comparison uses the forecast the integration already holds; what was learned is kept in Home Assistant's storage and starts anew with another sensor or forecast point. Only the temperature is corrected.
+- Without a sensor named, nothing changes: no new entities, no new settings to care about.
+
 ## 1.12.0 — 2026-12-04
 
 - **The forecast survives a restart.** The run in use is kept in Home Assistant's storage. After a restart, an update or a reload the weather entity and the forecast sensors show it at once, and nothing is read again until MeteoSwiss publishes the next run — a restart cost about a megabyte and some hundred requests before. If MeteoSwiss cannot be reached at the start, the kept run is shown as long as it is younger than twelve hours. The attribute `restored` of the forecast run sensor tells when that is the case. The file is written when Home Assistant stops and when the entry is unloaded, otherwise at most every six hours.

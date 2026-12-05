@@ -38,6 +38,8 @@ from .climatology import ClimateCoordinator, climate_store
 from .coordinator import EntryData, ForecastCoordinator, PrecipCoordinator, StationCoordinator, forecast_store, hints_store
 from .device import entry_suffix, open_meteo_identifier
 from .fog import FogCoordinator
+from .const import CONF_OWN_TEMPERATURE
+from .local import LocalCoordinator, local_store
 from .frontend import async_serve_frontend
 from .derived import best_window
 from .history import GROUPS, HistoryError, async_import_history
@@ -290,6 +292,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
             if identifier in device.identifiers:
                 devices.async_remove_device(device.id)
 
+    local: LocalCoordinator | None = None
+    own_temperature = str(entry.options.get(CONF_OWN_TEMPERATURE, "") or "")
+    if own_temperature and forecast.hourly_enabled:
+        # the forecast corrected by the user's own outdoor sensor; reads nothing
+        local = LocalCoordinator(hass, entry, forecast, own_temperature)
+        await local.async_refresh()
+        entry.async_on_unload(forecast.async_add_listener(local.async_forecast_updated))
+
     fog: FogCoordinator | None = None
     if station is not None:
         # judged from the station's values; other stations are read only when it is grey
@@ -297,7 +307,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         await fog.async_refresh()
 
     entry.runtime_data = EntryData(
-        forecast=forecast, station=station, precip=precip, pollen=pollen, warnings=warnings, radar=radar, open_meteo=open_meteo, climate=climate, fog=fog
+        forecast=forecast, station=station, precip=precip, pollen=pollen, warnings=warnings, radar=radar, open_meteo=open_meteo, climate=climate, fog=fog, local=local
     )
     await async_serve_frontend(hass)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -319,6 +329,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) 
         async_clear_entry_issues(hass, entry.entry_id)
         # the run goes along into the next setup (a reload after new options)
         await entry.runtime_data.forecast.async_save_forecast()
+        if entry.runtime_data.local is not None:
+            await entry.runtime_data.local.async_save()
     return unloaded
 
 
@@ -327,4 +339,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) 
     await hints_store(hass, entry.entry_id).async_remove()
     await forecast_store(hass, entry.entry_id).async_remove()
     await climate_store(hass, entry.entry_id).async_remove()
+    await local_store(hass, entry.entry_id).async_remove()
 

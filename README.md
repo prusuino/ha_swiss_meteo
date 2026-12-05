@@ -28,6 +28,7 @@ A Home Assistant custom integration for the **MeteoSwiss** forecast and measurem
 - **Fog and low stratus from the stations**: whether your station sits in the fog or under low stratus, and between which heights the grey ends — judged from the sunshine of the stations around and above it, with triggers for "fog formed" and "fog cleared".
 - **A weather calendar**: the official warnings and the hot, frosty and very wet days of the forecast as calendar entries (off by default).
 - **Your station's climate**: the normal of the day (1991–2020), yesterday against its normal, the day's records back to the station's first year, the first frost and the first snow of the season.
+- **A forecast for your own place**: name an outdoor sensor of yours, and the integration learns how your place differs from the forecast point — by hour of the day and by clear or cloudy sky — and gives you the corrected temperatures, a frost sensor for your own garden and the proof of how far the forecast was off a day ahead.
 - **Rain and frost at a glance**: the next rain as a timestamp, "rain expected" for the coming hours, "frost tonight" for the garden.
 - **Official warnings matched to your place**: the MeteoSwiss warnings (via MeteoAlarm) are tested against your forecast point itself, with a banner on the cards.
 - **Pollen with the MeteoSwiss load classes**: seven species from the nearest of the 15 pollen stations.
@@ -151,6 +152,29 @@ MeteoSwiss publishes no air quality, no UV index and no pollen *forecast* as ope
 **Outages.** The sensors show the value of the running hour from the last forecast read, so a short outage goes unnoticed; when Open-Meteo could not be read for six hours in a row a repair notice appears, and the sensors become unavailable once the last forecast is twelve hours old. The MeteoSwiss data are never affected.
 
 **Terms.** The Open-Meteo API is free for non-commercial use; the data are licensed CC BY 4.0. Switching the option off again removes the device and its sensors.
+
+## Local forecast: corrected by your own outdoor sensor
+
+The MeteoSwiss forecast is made for a point — a postal-code centre, a station. Your house may sit in a hollow where the cold air gathers on clear nights, on a sunny slope, or in a town that stays warmer. The difference is fairly regular, and it is the reason why "2 °C tonight" can mean frost in your garden.
+
+Name an outdoor temperature sensor of yours in **Configure** (*Own outdoor temperature sensor*), and the integration learns that difference: every hour the mean of the sensor is compared with what the forecast said for that hour, and the mean difference is kept per hour of the day and for clear and cloudy skies. After two days of comparing, it is added to the hourly forecast.
+
+| Entity | Meaning |
+|---|---|
+| `sensor.swiss_meteo_<id>_local_temperature` | The forecast temperature of the current hour at your place. Attributes: the official value, the correction applied, and `forecast` — the next 48 hours, each with the local and the official temperature. |
+| `sensor.swiss_meteo_<id>_local_night_minimum` | The lowest local temperature between now and 09:00 of the next morning, with its hour (`at`) and the official minimum. |
+| `sensor.swiss_meteo_<id>_local_tomorrow_min`, `…_local_tomorrow_max` | Tomorrow's lowest and highest local temperature, with the official value. |
+| `binary_sensor.swiss_meteo_<id>_local_frost_tonight` | On when the local night minimum is 0 °C or below — the frost sensor for *your* garden. The official *Frost tonight* stays as it is. |
+| `sensor.swiss_meteo_<id>_local_correction` (diagnostic) | What is added to the forecast of the current hour, in kelvin. Attributes: the hours compared so far and needed (`learning` is on until there are 48), the mean difference, and the difference by hour of the day. |
+| `sensor.swiss_meteo_<id>_forecast_error`, `…_local_forecast_error` (diagnostic) | How far the forecast made **24 hours ahead** was off on average over the last 30 days (mean absolute error in kelvin) — as published, and with the local correction. The second one below the first is the proof that the correction helps at your place. |
+
+What to know:
+
+- **It takes time.** The local figures are unknown for the first two days. For the first weeks one mean over all hours is used; the finer means — by hour of the day, then by hour and sky — take over as each has seen six hours. A mean remembers about the last 30 hours it was given, so the correction follows the seasons.
+- **Only the temperature is corrected.** Rain, wind and sunshine stay as published.
+- **The sensor matters.** It should hang outside in the shade, away from walls that warm up. A sensor in the sun teaches the integration the sun on the sensor. A difference of more than 15 K to the forecast is taken for a fault and ignored, and so is a sensor that has not reported for three hours.
+- **Nothing is read or sent for this.** The comparison uses the forecast the integration already holds. What was learned is kept in Home Assistant's storage and starts anew when you name another sensor or move the entry to another forecast point.
+- It needs the **hourly forecast**. Empty the field in Configure to switch the local forecast off; its entities can then be deleted.
 
 ## Fog and low stratus
 
@@ -423,7 +447,7 @@ Copy `custom_components/swiss_meteo` into your `custom_components` directory and
    Or type a **place name or postal code** instead of moving the marker: the matching forecast points are listed, and the stations are then offered around the one you choose. The name may be the one you know: *Genf*, *Ginevra* or *Geneva* find Genève, *Neuenburg* finds Neuchâtel, *Morat* finds Murten — and accents are optional (*Zurich*, *Zuerich*, *Geneve*).
 3. Pick the **forecast point** — the five nearest are listed with their distance: postal-code centres, weather stations and mountain points (summits, passes, resorts) — the **weather station** for the live values among the four nearest, optionally a **precipitation station** among the four nearest rain gauges of the MeteoSwiss precipitation network, and the **pollen station** among the three nearest of the 15 MeteoSwiss pollen stations (hourly concentrations of birch, grasses, alder, hazel, beech, ash and oak with the MeteoSwiss load classes; the pollen file is read every 30 minutes, 1 KB). Altitude and exposure matter more than distance: a station on a nearby hill is not your valley. Without a station the current values come from the forecast.
    The rain gauges stand at other places than the weather stations, so in some regions one of them is closer to you. With one chosen, the measured precipitation comes from it; temperature, wind, pressure and all other values still come from the weather station. A gauge is suggested only when it is nearer than the weather station; "–" keeps the precipitation of the weather station.
-4. Done. The **Configure** dialog switches the hourly forecast, the extended values, the official warnings, the radar nowcast and the optional Open-Meteo values on or off, sets the **gust threshold** for "strong wind expected" (30–150 km/h, 60 by default) and lets you pick another weather station or precipitation station (the eight nearest of each are listed) or pollen station; a change reloads the entry, entity ids and history are kept. With another weather station the dialog asks whether the long-term statistics are kept or rewritten from the new station's archive ([details](#station-history)).
+4. Done. The **Configure** dialog switches the hourly forecast, the extended values, the official warnings, the radar nowcast and the optional Open-Meteo values on or off, sets the **gust threshold** for "strong wind expected" (30–150 km/h, 60 by default) and lets you pick another weather station or precipitation station (the eight nearest of each are listed) or pollen station, and takes your **own outdoor temperature sensor** for the [local forecast](#local-forecast-corrected-by-your-own-outdoor-sensor); a change reloads the entry, entity ids and history are kept. With another weather station the dialog asks whether the long-term statistics are kept or rewritten from the new station's archive ([details](#station-history)).
    **Reconfigure** (the entry's ⋮ menu) moves the entry to another place: move the marker or search for a place or postal code, then pick the forecast point and stations around it as in the setup. Entities, ids and history are kept; the entry title follows the new point.
 
 Each entry is one place; add the integration again for another postal code or a summit.

@@ -86,7 +86,22 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     radar = data.radar if data else None
     climate = data.climate if data else None
     fog = data.fog if data else None
+    local = data.local if data else None
+    learned = local.data.learned if local and local.data else None
     return {
+        "local": {
+            "enabled": local is not None,
+            "sensor_readable": local.data.measured is not None if local and local.data else None,
+            "hours_compared": learned.compared if learned else None,
+            "ready": learned.ready if learned else None,
+            "since": learned.since.isoformat() if learned and learned.since else None,
+            "overall": round(learned.overall.mean, 2) if learned and learned.overall.n else None,
+            "by_hour": {str(hour): round(mean.mean, 2) for hour, mean in sorted(learned.hours.items())} if learned else None,
+            "correction_now": local.data.correction if local and local.data else None,
+            "scored_hours": local.data.scored if local and local.data else None,
+            "error": local.data.error if local and local.data else None,
+            "error_local": local.data.error_local if local and local.data else None,
+        },
         "fog": {
             "enabled": fog is not None,
             "last_update_success": fog.last_update_success if fog else None,

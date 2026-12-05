@@ -100,11 +100,13 @@
           "warnings": "Alertes officielles (MétéoSuisse via MeteoAlarm)",
           "radar": "Prévision immédiate radar (pluie maintenant, pluie la plus proche, pluie dans N minutes ; environ 8 Mo par jour)",
           "gust_threshold": "Seuil de rafales pour « vent fort attendu » (km/h)",
-          "open_meteo": "Qualité de l'air, indice UV et prévision pollinique d'Open-Meteo (pas de données officielles de MétéoSuisse)"
+          "open_meteo": "Qualité de l'air, indice UV et prévision pollinique d'Open-Meteo (pas de données officielles de MétéoSuisse)",
+          "own_temperature": "Propre capteur de température extérieure (prévision locale, facultatif)"
         },
         "data_description": {
           "precip_station": "Un pluviomètre du réseau de mesure des précipitations de MétéoSuisse (les huit plus proches du point de prévision sont listés). Les précipitations mesurées en proviennent alors, toutes les autres valeurs continuent de provenir de la station météo. « – » conserve les précipitations de la station météo.",
-          "open_meteo": "Facultatif. Ajoute des valeurs modélisées de l'API libre Open-Meteo (Copernicus CAMS, grille d'environ 11 km) sous forme d'appareil séparé. Ce ne sont ni des mesures ni des données officielles de MétéoSuisse. Tant que l'option est activée, les coordonnées du point de prévision (arrondies à environ un kilomètre) sont envoyées une fois par heure à open-meteo.com."
+          "open_meteo": "Facultatif. Ajoute des valeurs modélisées de l'API libre Open-Meteo (Copernicus CAMS, grille d'environ 11 km) sous forme d'appareil séparé. Ce ne sont ni des mesures ni des données officielles de MétéoSuisse. Tant que l'option est activée, les coordonnées du point de prévision (arrondies à environ un kilomètre) sont envoyées une fois par heure à open-meteo.com.",
+          "own_temperature": "Facultatif. Un de vos capteurs de température, placé dehors à l'ombre. Chaque heure, sa moyenne est comparée à ce que la prévision annonçait pour cette heure ; après deux jours de comparaison, l'écart de votre emplacement — selon l'heure de la journée et selon que le ciel est dégagé ou couvert — est ajouté à la prévision horaire. Il en résulte la température prévue locale, le minimum nocturne local, le minimum et le maximum locaux de demain et un capteur de gel propre, et l'on voit de combien la prévision s'est trompée un jour à l'avance. Nécessite la prévision horaire ; rien n'est envoyé nulle part. Videz le champ pour désactiver."
         }
       },
       "history": {
@@ -799,6 +801,27 @@
           "fog": "Brouillard",
           "low_stratus": "Stratus bas"
         }
+      },
+      "local_temperature": {
+        "name": "Température prévue locale"
+      },
+      "local_night_minimum": {
+        "name": "Minimum nocturne local"
+      },
+      "local_tomorrow_min": {
+        "name": "Minimum local demain"
+      },
+      "local_tomorrow_max": {
+        "name": "Maximum local demain"
+      },
+      "local_correction": {
+        "name": "Correction locale"
+      },
+      "forecast_error": {
+        "name": "Erreur de prévision (24 h)"
+      },
+      "local_forecast_error": {
+        "name": "Erreur de prévision locale (24 h)"
       }
     },
     "binary_sensor": {
@@ -834,6 +857,9 @@
       },
       "mowing_weather": {
         "name": "Temps à tondre"
+      },
+      "local_frost_tonight": {
+        "name": "Gel cette nuit (local)"
       }
     },
     "image": {

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import voluptuous as vol
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -35,8 +37,8 @@ def entry_at_zurich(hass: HomeAssistant, **data) -> MockConfigEntry:
 
 
 def defaults(result) -> dict:
-    """What a form has pre-selected."""
-    return {str(key): key.default() for key in result["data_schema"].schema}
+    """What a form has pre-selected (a field without a default is left out)."""
+    return {str(key): key.default() for key in result["data_schema"].schema if key.default is not vol.UNDEFINED}
 
 
 def offered(result, field: str) -> list[str]:
@@ -218,7 +220,7 @@ async def test_options_form(hass: HomeAssistant, enable_custom_integrations, fak
     assert hass.data[DATA_PENDING_REWRITE] == {entry.entry_id: 10}
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
-        "hourly": False, "extended": False, "warnings": True, "radar": True, "open_meteo": True, "gust_threshold": 55.0,
+        "hourly": False, "extended": False, "warnings": True, "radar": True, "open_meteo": True, "gust_threshold": 55.0, "own_temperature": "",
         "station": "BER", "station_name": "Bern / Zollikofen", "precip_station": "", "precip_station_name": "",
         "pollen_station": "PBE", "pollen_station_name": "Bern",
     }
@@ -396,3 +398,31 @@ async def test_options_without_the_precipitation_list(hass: HomeAssistant, enabl
     chosen = result["data"]
     assert (chosen["station_name"], chosen["pollen_station_name"]) == ("Zürich / Fluntern", "Zürich")
     assert (chosen["precip_station"], chosen["precip_station_name"]) == ("WAG", "WAG")
+
+
+# --- own outdoor sensor (local forecast) ---------------------------------------
+
+
+def suggested(result, field: str):
+    key = next(key for key in result["data_schema"].schema if str(key) == field)
+    return (key.description or {}).get("suggested_value")
+
+
+async def test_options_take_and_drop_the_own_sensor(hass: HomeAssistant, enable_custom_integrations, fake_lists) -> None:
+    entry = entry_at_zurich(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    # optional, empty at first, and it offers temperature sensors only
+    key = next(key for key in result["data_schema"].schema if str(key) == "own_temperature")
+    assert isinstance(key, vol.Optional) and suggested(result, "own_temperature") is None
+    assert result["data_schema"].schema[key].config["domain"] == ["sensor"]
+    assert result["data_schema"].schema[key].config["device_class"] == ["temperature"]
+
+    chosen = {**OPTIONS, "station": "SMA", "precip_station": "none", "pollen_station": "PZH"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**chosen, "own_temperature": "sensor.outside"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["data"]["own_temperature"] == "sensor.outside"
+
+    # the sensor is suggested again; leaving the field empty switches the local forecast off
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert suggested(result, "own_temperature") == "sensor.outside"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], chosen)
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["data"]["own_temperature"] == ""

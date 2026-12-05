@@ -100,11 +100,13 @@
           "warnings": "Amtliche Warnungen (MeteoSchweiz via MeteoAlarm)",
           "radar": "Radar-Nowcast (Regen jetzt, nächster Regen, Regen in N Minuten; rund 8 MB pro Tag)",
           "gust_threshold": "Böenschwelle für «Starkwind erwartet» (km/h)",
-          "open_meteo": "Luftqualität, UV-Index und Pollenprognose von Open-Meteo (keine offiziellen MeteoSchweiz-Daten)"
+          "open_meteo": "Luftqualität, UV-Index und Pollenprognose von Open-Meteo (keine offiziellen MeteoSchweiz-Daten)",
+          "own_temperature": "Eigener Aussentemperatur-Sensor (lokale Prognose, optional)"
         },
         "data_description": {
           "precip_station": "Ein Regenmesser aus dem Niederschlagsmessnetz von MeteoSchweiz (die acht dem Prognosepunkt nächsten sind aufgeführt). Der gemessene Niederschlag kommt dann von dort, alle übrigen Werte weiter von der Wetterstation. «–» belässt den Niederschlag der Wetterstation.",
-          "open_meteo": "Optional. Ergänzt Modellwerte der freien Open-Meteo-API (Copernicus CAMS, Raster von rund 11 km) als eigenes Gerät. Es sind weder Messwerte noch offizielle MeteoSchweiz-Daten. Solange die Option ein ist, gehen die Koordinaten des Prognosepunkts (auf rund einen Kilometer gerundet) einmal pro Stunde an open-meteo.com."
+          "open_meteo": "Optional. Ergänzt Modellwerte der freien Open-Meteo-API (Copernicus CAMS, Raster von rund 11 km) als eigenes Gerät. Es sind weder Messwerte noch offizielle MeteoSchweiz-Daten. Solange die Option ein ist, gehen die Koordinaten des Prognosepunkts (auf rund einen Kilometer gerundet) einmal pro Stunde an open-meteo.com.",
+          "own_temperature": "Optional. Ein eigener Temperatursensor, der draussen im Schatten hängt. Jede Stunde wird sein Mittel mit dem verglichen, was die Prognose für diese Stunde gesagt hat; nach zwei Tagen Vergleich wird die Abweichung deines Standorts — nach Tageszeit und nach klarem oder bedecktem Himmel — zur Stundenprognose addiert. Daraus entstehen die lokale Prognosetemperatur, das lokale Nachtminimum, das lokale Minimum und Maximum von morgen und ein eigener Frost-Sensor, und man sieht, wie weit die Prognose einen Tag im Voraus danebenlag. Braucht die Stundenprognose; es wird nichts irgendwohin gesendet. Feld leeren, um es auszuschalten."
         }
       },
       "history": {
@@ -799,6 +801,27 @@
           "fog": "Nebel",
           "low_stratus": "Hochnebel"
         }
+      },
+      "local_temperature": {
+        "name": "Lokale Prognosetemperatur"
+      },
+      "local_night_minimum": {
+        "name": "Lokales Nachtminimum"
+      },
+      "local_tomorrow_min": {
+        "name": "Lokales Minimum morgen"
+      },
+      "local_tomorrow_max": {
+        "name": "Lokales Maximum morgen"
+      },
+      "local_correction": {
+        "name": "Lokale Korrektur"
+      },
+      "forecast_error": {
+        "name": "Prognosefehler (24 h)"
+      },
+      "local_forecast_error": {
+        "name": "Lokaler Prognosefehler (24 h)"
       }
     },
     "binary_sensor": {
@@ -834,6 +857,9 @@
       },
       "mowing_weather": {
         "name": "Mähwetter"
+      },
+      "local_frost_tonight": {
+        "name": "Frost heute Nacht (lokal)"
       }
     },
     "image": {

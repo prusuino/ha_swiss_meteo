@@ -100,11 +100,13 @@
           "warnings": "Allerte ufficiali (MeteoSvizzera via MeteoAlarm)",
           "radar": "Nowcast radar (pioggia ora, pioggia più vicina, pioggia tra N minuti; circa 8 MB al giorno)",
           "gust_threshold": "Soglia di raffica per «vento forte previsto» (km/h)",
-          "open_meteo": "Qualità dell'aria, indice UV e previsione dei pollini da Open-Meteo (non sono dati ufficiali di MeteoSvizzera)"
+          "open_meteo": "Qualità dell'aria, indice UV e previsione dei pollini da Open-Meteo (non sono dati ufficiali di MeteoSvizzera)",
+          "own_temperature": "Proprio sensore di temperatura esterna (previsione locale, facoltativo)"
         },
         "data_description": {
           "precip_station": "Un pluviometro della rete di misura delle precipitazioni di MeteoSvizzera (sono elencati gli otto più vicini al punto di previsione). Le precipitazioni misurate provengono allora da esso, tutti gli altri valori continuano a provenire dalla stazione meteo. «–» mantiene le precipitazioni della stazione meteo.",
-          "open_meteo": "Facoltativo. Aggiunge valori modellati dall'API libera Open-Meteo (Copernicus CAMS, griglia di circa 11 km) come dispositivo separato. Non sono né misurazioni né dati ufficiali di MeteoSvizzera. Finché l'opzione è attiva, le coordinate del punto di previsione (arrotondate a circa un chilometro) vengono inviate una volta all'ora a open-meteo.com."
+          "open_meteo": "Facoltativo. Aggiunge valori modellati dall'API libera Open-Meteo (Copernicus CAMS, griglia di circa 11 km) come dispositivo separato. Non sono né misurazioni né dati ufficiali di MeteoSvizzera. Finché l'opzione è attiva, le coordinate del punto di previsione (arrotondate a circa un chilometro) vengono inviate una volta all'ora a open-meteo.com.",
+          "own_temperature": "Facoltativo. Un tuo sensore di temperatura, posto all'esterno all'ombra. Ogni ora la sua media viene confrontata con ciò che la previsione indicava per quell'ora; dopo due giorni di confronto, lo scarto del tuo luogo — secondo l'ora del giorno e secondo il cielo sereno o coperto — viene aggiunto alla previsione oraria. Ne risultano la temperatura prevista locale, la minima notturna locale, la minima e la massima locali di domani e un sensore di gelo proprio, e si vede di quanto la previsione ha sbagliato con un giorno di anticipo. Richiede la previsione oraria; nulla viene inviato altrove. Svuota il campo per disattivare."
         }
       },
       "history": {
@@ -799,6 +801,27 @@
           "fog": "Nebbia",
           "low_stratus": "Nebbia alta"
         }
+      },
+      "local_temperature": {
+        "name": "Temperatura prevista locale"
+      },
+      "local_night_minimum": {
+        "name": "Minima notturna locale"
+      },
+      "local_tomorrow_min": {
+        "name": "Minima locale domani"
+      },
+      "local_tomorrow_max": {
+        "name": "Massima locale domani"
+      },
+      "local_correction": {
+        "name": "Correzione locale"
+      },
+      "forecast_error": {
+        "name": "Errore di previsione (24 h)"
+      },
+      "local_forecast_error": {
+        "name": "Errore di previsione locale (24 h)"
       }
     },
     "binary_sensor": {
@@ -834,6 +857,9 @@
       },
       "mowing_weather": {
         "name": "Tempo da falciare"
+      },
+      "local_frost_tonight": {
+        "name": "Gelo stanotte (locale)"
       }
     },
     "image": {

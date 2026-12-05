@@ -47,6 +47,7 @@ from .derived import (
     window_sum,
 )
 from .device import device_info, entry_suffix
+from .local import LocalCoordinator
 from .meteoalarm import WarningsCoordinator
 from .radar import RadarCoordinator
 
@@ -65,6 +66,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         entities += [RainExpectedSensor(hass, entry, data.forecast), FrostTonightSensor(hass, entry, data.forecast), StrongWindExpectedSensor(hass, entry, data.forecast)]
         entities += [cls(hass, entry, data.forecast) for cls in (LaundryWeatherSensor, FrozenWindscreenSensor, CoolNightSensor, WateringNeededSensor)]
         entities.append(MowingWeatherSensor(hass, entry, data.forecast, data.precip or data.station))
+    if data.local is not None:
+        entities.append(LocalFrostTonightSensor(hass, entry, data.local))
     if data.warnings is not None:
         entities.append(WarningActiveSensor(hass, entry, data.warnings))
     if data.radar is not None:
@@ -432,3 +435,51 @@ class WateringNeededSensor(_Base):
             "precipitation_next_48h": window_sum(snap.hourly.get("rre150h0"), WATERING_HOURS) if snap else None,
             "today_high": todays_high(snap) if snap else None,
         }
+
+
+class LocalFrostTonightSensor(CoordinatorEntity[LocalCoordinator], BinarySensorEntity):
+    """On when the local forecast — the hourly forecast corrected by the
+    user's outdoor sensor — drops to 0 °C or below between now and 09:00 of
+    the next morning. Unknown until enough hours have been compared. It has
+    no device class on purpose: the frost trigger and condition pick their
+    entity by the class "cold", which stays the frost sensor's alone."""
+
+    _attr_has_entity_name = True
+    _attr_attribution = ATTRIBUTION
+    _attr_translation_key = "local_frost_tonight"
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: LocalCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_local_frost_tonight"
+        self._attr_device_info = device_info(hass, entry)
+        self.entity_id = f"binary_sensor.{DOMAIN}_{entry_suffix(entry)}_local_frost_tonight"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.forecast.last_update_success
+
+    @property
+    def is_on(self) -> bool | None:
+        data = self.coordinator.data
+        if data is None or data.snapshot is None:
+            return None
+        low = night_minimum(data.snapshot)
+        return low is not None and low[1] <= FROST_THRESHOLD
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        attrs: dict[str, Any] = {"threshold": FROST_THRESHOLD}
+        if data is None:
+            return attrs
+        attrs["sensor"] = data.reference
+        attrs["learning"] = not data.learned.ready
+        official = self.coordinator.forecast.data
+        low_official = night_minimum(official) if official else None
+        attrs["official_night_minimum"] = low_official[1] if low_official else None
+        if data.snapshot is not None:
+            low = night_minimum(data.snapshot)
+            if low is not None:
+                attrs["night_minimum"] = low[1]
+                attrs["night_minimum_at"] = dt_util.as_local(low[0]).isoformat()
+        return attrs

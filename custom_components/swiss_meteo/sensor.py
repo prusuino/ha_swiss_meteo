@@ -60,6 +60,9 @@ from .climatology import NORMAL_PERIOD, ClimateCoordinator
 from .climatology import RAIN as CLIMATE_RAIN
 from .climatology import SUN as CLIMATE_SUN
 from .coordinator import EntryData, ForecastCoordinator, PrecipCoordinator, StationCoordinator
+from .derived import night_minimum
+from .forecast import day_from_hourly, hour_floor, value_at
+from .local import LEAD, READY_AFTER, SCORE_DAYS, TEMPERATURE, LocalCoordinator, LocalData
 from .device import device_info, entry_suffix, open_meteo_device_info, station_choice
 from .derived import (
     HDD_BASE,
@@ -158,6 +161,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         entities.append(UvIndexMaxSensor(hass, entry, data.open_meteo))
         for species in POLLEN_SPECIES:
             entities.append(PollenForecastSensor(hass, entry, data.open_meteo, species))
+    if data.local is not None:
+        entities += [LocalSensor(hass, entry, data.local, key) for key in LOCAL_KEYS]
     entities.append(ForecastRunSensor(hass, entry, data.forecast))
     entities.append(TrafficSensor(hass, entry, data.forecast))
     async_add_entities(entities)
@@ -932,3 +937,118 @@ class ClimateSensor(_Base[ClimateCoordinator]):
             share = round(c.month_precipitation / normal * 100) if c.month_precipitation is not None and normal else None
             return {"days": c.month_days, "normal_of_the_month": normal, "percent_of_normal": share, "month": c.day.strftime("%Y-%m")}
         return {"season_from": f"{c.day.year if c.day.month >= 7 else c.day.year - 1}-07-01"}
+
+
+# What the local forecast shows: the corrected temperatures, the correction
+# itself and how far the forecast was off a day ahead.
+LOCAL_TEMPERATURE_KEYS = ("local_temperature", "local_night_minimum", "local_tomorrow_min", "local_tomorrow_max")
+LOCAL_DIAGNOSTIC_KEYS = ("local_correction", "forecast_error", "local_forecast_error")
+LOCAL_KEYS = LOCAL_TEMPERATURE_KEYS + LOCAL_DIAGNOSTIC_KEYS
+# Hours of the local forecast listed in the attribute of the temperature.
+LOCAL_FORECAST_HOURS = 48
+# A day's lowest and highest value need most of its hours in the run.
+_LOCAL_DAY_HOURS = 20
+
+
+class LocalSensor(_Base[LocalCoordinator]):
+    """A figure of the local forecast: the hourly temperature forecast
+    corrected by what the user's outdoor sensor measured against it. The
+    temperatures are unknown until enough hours have been compared; the
+    errors until the first forecast made a day ahead has come true."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: LocalCoordinator, key: str) -> None:
+        super().__init__(hass, entry, coordinator, key)
+        self._key = key
+        if key in LOCAL_TEMPERATURE_KEYS:
+            self._attr_device_class = SensorDeviceClass.TEMPERATURE
+            self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+            self._attr_suggested_display_precision = 1
+        else:
+            # a difference of temperatures: kelvin, and no device class, so
+            # that it is never converted like a temperature
+            self._attr_native_unit_of_measurement = UnitOfTemperature.KELVIN
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+            self._attr_suggested_display_precision = 1 if key == "local_correction" else 2
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.forecast.last_update_success
+
+    def _day_value(self, data: LocalData, series_of: str) -> tuple[float | None, float | None]:
+        """(local, official) lowest or highest temperature of tomorrow."""
+        reducer = min if self._key.endswith("_min") else max
+        day = dt_util.now().date() + timedelta(days=1)
+        official_snap = self.coordinator.forecast.data
+        official_series = official_snap.hourly.get(TEMPERATURE) if official_snap else None
+        covered = sum(1 for ts, value in data.series if value is not None and dt_util.as_local(ts).date() == day)
+        if covered < _LOCAL_DAY_HOURS:
+            return None, None
+        return day_from_hourly(data.series, day, reducer), day_from_hourly(official_series, day, reducer)
+
+    @property
+    def native_value(self) -> float | None:
+        data = self.coordinator.data
+        if data is None:
+            return None
+        key = self._key
+        if key == "local_correction":
+            return None if data.correction is None else round(data.correction, 2)
+        if key == "forecast_error":
+            return data.error
+        if key == "local_forecast_error":
+            return data.error_local
+        if data.snapshot is None:
+            return None
+        if key == "local_temperature":
+            return value_at(data.series, dt_util.utcnow())
+        if key == "local_night_minimum":
+            low = night_minimum(data.snapshot)
+            return low[1] if low else None
+        return self._day_value(data, key)[0]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        if data is None:
+            return {}
+        key = self._key
+        learned = data.learned
+        official = self.coordinator.forecast.data
+        attrs: dict[str, Any] = {"sensor": data.reference, "learning": not learned.ready}
+        if key == "local_correction":
+            attrs["hours_compared"] = learned.compared
+            attrs["hours_needed"] = READY_AFTER
+            attrs["learning_since"] = dt_util.as_local(learned.since).isoformat() if learned.since else None
+            attrs["sensor_now"] = data.measured
+            attrs["mean_difference"] = round(learned.overall.mean, 2) if learned.overall.n else None
+            attrs["by_hour"] = {f"{hour:02d}": round(mean.mean, 1) for hour, mean in sorted(learned.hours.items())}
+            return attrs
+        if key in ("forecast_error", "local_forecast_error"):
+            attrs["lead_hours"] = int(LEAD.total_seconds() // 3600)
+            attrs["days"] = SCORE_DAYS
+            attrs["hours_scored"] = data.scored if key == "forecast_error" else data.scored_local
+            if key == "forecast_error":
+                attrs["mean_difference"] = data.bias
+            return attrs
+        if data.snapshot is None or official is None:
+            return attrs
+        if key == "local_temperature":
+            now = dt_util.utcnow()
+            attrs["official"] = value_at(official.hourly.get(TEMPERATURE), now)
+            attrs["correction"] = None if data.correction is None else round(data.correction, 2)
+            start = hour_floor(now)
+            official_by_time = dict(official.hourly.get(TEMPERATURE) or [])
+            attrs["forecast"] = [
+                {"datetime": dt_util.as_local(ts).isoformat(), "temperature": value, "official": official_by_time.get(ts)}
+                for ts, value in data.series
+                if start <= ts < start + timedelta(hours=LOCAL_FORECAST_HOURS)
+            ]
+        elif key == "local_night_minimum":
+            low, low_official = night_minimum(data.snapshot), night_minimum(official)
+            attrs["at"] = dt_util.as_local(low[0]).isoformat() if low else None
+            attrs["official"] = low_official[1] if low_official else None
+        else:
+            attrs["official"] = self._day_value(data, key)[1]
+        return attrs

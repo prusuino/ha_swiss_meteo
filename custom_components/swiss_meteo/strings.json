@@ -100,11 +100,13 @@
           "warnings": "Official warnings (MeteoSwiss via MeteoAlarm)",
           "radar": "Radar nowcast (rain now, nearest rain, rain in N minutes; about 8 MB a day)",
           "gust_threshold": "Gust threshold for \"strong wind expected\" (km/h)",
-          "open_meteo": "Air quality, UV index and pollen forecast from Open-Meteo (not official MeteoSwiss data)"
+          "open_meteo": "Air quality, UV index and pollen forecast from Open-Meteo (not official MeteoSwiss data)",
+          "own_temperature": "Own outdoor temperature sensor (local forecast, optional)"
         },
         "data_description": {
           "precip_station": "A rain gauge of the MeteoSwiss precipitation network (the eight nearest to the forecast point are listed). The measured precipitation then comes from it, all other values still from the weather station. \"–\" keeps the precipitation of the weather station.",
-          "open_meteo": "Optional. Adds modelled values from the free Open-Meteo API (Copernicus CAMS, a grid of about 11 km) as a separate device. They are neither measurements nor official MeteoSwiss data. While switched on, the coordinates of the forecast point (rounded to about a kilometre) are sent to open-meteo.com once an hour."
+          "open_meteo": "Optional. Adds modelled values from the free Open-Meteo API (Copernicus CAMS, a grid of about 11 km) as a separate device. They are neither measurements nor official MeteoSwiss data. While switched on, the coordinates of the forecast point (rounded to about a kilometre) are sent to open-meteo.com once an hour.",
+          "own_temperature": "Optional. A temperature sensor of yours that hangs outside in the shade. Every hour its mean is compared with what the forecast said for that hour; after two days of comparing, the difference of your place — by hour of the day and by clear or cloudy sky — is added to the hourly forecast. That gives the local forecast temperature, the local night minimum, tomorrow's local minimum and maximum and a frost sensor of its own, and it shows how far the forecast was off a day ahead. Needs the hourly forecast; nothing is sent anywhere. Empty the field to switch it off."
         }
       },
       "history": {
@@ -799,6 +801,27 @@
           "fog": "Fog",
           "low_stratus": "Low stratus"
         }
+      },
+      "local_temperature": {
+        "name": "Local Forecast Temperature"
+      },
+      "local_night_minimum": {
+        "name": "Local Night Minimum"
+      },
+      "local_tomorrow_min": {
+        "name": "Local Minimum Tomorrow"
+      },
+      "local_tomorrow_max": {
+        "name": "Local Maximum Tomorrow"
+      },
+      "local_correction": {
+        "name": "Local Correction"
+      },
+      "forecast_error": {
+        "name": "Forecast Error (24 h)"
+      },
+      "local_forecast_error": {
+        "name": "Local Forecast Error (24 h)"
       }
     },
     "binary_sensor": {
@@ -834,6 +857,9 @@
       },
       "mowing_weather": {
         "name": "Mowing Weather"
+      },
+      "local_frost_tonight": {
+        "name": "Frost Tonight (Local)"
       }
     },
     "image": {

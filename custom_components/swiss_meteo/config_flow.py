@@ -29,6 +29,7 @@ from .const import (
     CONF_HISTORY_YEARS,
     CONF_HOURLY,
     CONF_OPEN_METEO,
+    CONF_OWN_TEMPERATURE,
     CONF_POINT_HEIGHT,
     CONF_POINT_ID,
     CONF_POINT_LAT,
@@ -535,6 +536,7 @@ class SwissMeteoOptionsFlow(OptionsFlow):
                 CONF_RADAR: bool(user_input.get(CONF_RADAR, True)),
                 CONF_OPEN_METEO: bool(user_input.get(CONF_OPEN_METEO, False)),
                 CONF_GUST_THRESHOLD: float(user_input.get(CONF_GUST_THRESHOLD, DEFAULT_GUST_THRESHOLD)),
+                CONF_OWN_TEMPERATURE: str(user_input.get(CONF_OWN_TEMPERATURE) or ""),
                 CONF_STATION: "" if station_abbr == NO_STATION else station_abbr,
                 CONF_STATION_NAME: station_name,
                 CONF_PRECIP_STATION: "" if precip_abbr == NO_STATION else precip_abbr,
@@ -597,6 +599,10 @@ class SwissMeteoOptionsFlow(OptionsFlow):
                     selector.SelectSelectorConfig(options=pollen_options, mode=selector.SelectSelectorMode.DROPDOWN)
                 ),
                 vol.Required(CONF_OPEN_METEO, default=entry.options.get(CONF_OPEN_METEO, entry.data.get(CONF_OPEN_METEO, False))): selector.BooleanSelector(),
+                # optional and without a default: emptying the field switches the local forecast off
+                vol.Optional(CONF_OWN_TEMPERATURE, description={"suggested_value": entry.options.get(CONF_OWN_TEMPERATURE) or None}): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
+                ),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

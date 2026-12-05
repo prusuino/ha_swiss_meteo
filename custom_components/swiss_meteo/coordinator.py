@@ -55,6 +55,7 @@ from .ogd import (
 
 if TYPE_CHECKING:
     from .fog import FogCoordinator
+    from .local import LocalCoordinator
     from .open_meteo import OpenMeteoCoordinator
     from .pollen import PollenCoordinator
     from .meteoalarm import WarningsCoordinator
@@ -427,3 +428,4 @@ class EntryData:
     open_meteo: OpenMeteoCoordinator | None = None
     climate: ClimateCoordinator | None = None
     fog: FogCoordinator | None = None
+    local: LocalCoordinator | None = None

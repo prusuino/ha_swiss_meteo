@@ -225,6 +225,27 @@
       },
       "fog": {
         "default": "mdi:weather-fog"
+      },
+      "local_temperature": {
+        "default": "mdi:home-thermometer-outline"
+      },
+      "local_night_minimum": {
+        "default": "mdi:weather-night"
+      },
+      "local_tomorrow_min": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "local_tomorrow_max": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "local_correction": {
+        "default": "mdi:plus-minus-variant"
+      },
+      "forecast_error": {
+        "default": "mdi:target"
+      },
+      "local_forecast_error": {
+        "default": "mdi:target-account"
       }
     },
     "binary_sensor": {
@@ -260,6 +281,9 @@
       },
       "mowing_weather": {
         "default": "mdi:mower"
+      },
+      "local_frost_tonight": {
+        "default": "mdi:snowflake-thermometer"
       }
     },
     "image": {
