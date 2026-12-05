@@ -960,6 +960,8 @@ class LocalSensor(_Base[LocalCoordinator]):
     errors until the first forecast made a day ahead has come true."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
+    # 48 hours of forecast that change with every run: of no use in the past
+    _unrecorded_attributes = frozenset({"forecast"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: LocalCoordinator, key: str) -> None:
         super().__init__(hass, entry, coordinator, key)
