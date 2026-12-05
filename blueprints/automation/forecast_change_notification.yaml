@@ -1,0 +1,81 @@
+blueprint:
+  name: Swiss Meteo – forecast of a watched window changed
+  description: >-
+    Sends a notification when a new MeteoSwiss run changes what to expect in
+    a window you watch – rain now expected or no longer expected, clearly
+    more or less rain, clearly warmer or colder, strong wind now expected or
+    no longer – and runs your own actions. Name the windows with the action
+    "Swiss Meteo: Watch a window" (a barbecue on Saturday from 17:00 to
+    22:00, a hike on Sunday).
+  domain: automation
+  source_url: https://github.com/prusuino/ha_swiss_meteo/blob/main/blueprints/automation/forecast_change_notification.yaml
+  author: prusuino
+  homeassistant:
+    min_version: 2025.4.0
+  input:
+    change_event:
+      name: Forecast change
+      description: The "Forecast change" event entity of a Swiss Meteo entry.
+      selector:
+        entity:
+          filter:
+            - integration: swiss_meteo
+              domain: event
+    notify_service:
+      name: Notification action
+      description: For example notify.mobile_app_your_phone. Leave empty for no notification.
+      default: ""
+      selector:
+        text:
+    change_actions:
+      name: Actions when the forecast changed
+      description: >-
+        The variables window, change, precipitation, temperature_max and
+        gust are available in templates.
+      default: []
+      selector:
+        action:
+
+# several changes of one run arrive one after the other: each gets its turn
+mode: queued
+max: 10
+
+triggers:
+  - trigger: state
+    entity_id: !input change_event
+    not_from:
+      - unavailable
+    not_to:
+      - unavailable
+      - unknown
+
+variables:
+  notify_service: !input notify_service
+  window: "{{ trigger.to_state.attributes.window }}"
+  change: "{{ trigger.to_state.attributes.event_type }}"
+  precipitation: "{{ trigger.to_state.attributes.precipitation }}"
+  precipitation_before: "{{ trigger.to_state.attributes.precipitation_before }}"
+  temperature_max: "{{ trigger.to_state.attributes.temperature_max }}"
+  temperature_max_before: "{{ trigger.to_state.attributes.temperature_max_before }}"
+  gust: "{{ trigger.to_state.attributes.gust }}"
+  starts: "{{ as_timestamp(trigger.to_state.attributes.start) | timestamp_custom('%a %H:%M') }}"
+  texts:
+    rain_expected: "rain now expected ({{ precipitation }} mm)"
+    rain_cleared: "rain no longer expected"
+    more_rain: "more rain ({{ precipitation }} mm, was {{ precipitation_before }} mm)"
+    less_rain: "less rain ({{ precipitation }} mm, was {{ precipitation_before }} mm)"
+    warmer: "warmer (up to {{ temperature_max }} °C, was {{ temperature_max_before }} °C)"
+    colder: "colder (up to {{ temperature_max }} °C, was {{ temperature_max_before }} °C)"
+    wind_expected: "strong wind now expected (gusts up to {{ gust }} km/h)"
+    wind_cleared: "strong wind no longer expected"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ notify_service != '' }}"
+    then:
+      - action: "{{ notify_service }}"
+        data:
+          title: "{{ window }} ({{ starts }}): forecast changed"
+          message: "{{ texts.get(change, change) | capitalize }}."
+  - sequence: !input change_actions

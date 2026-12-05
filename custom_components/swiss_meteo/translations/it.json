@@ -437,6 +437,42 @@
           "description": "Asciutto: meno precipitazioni. Soleggiato: più soleggiamento. Calmo: raffiche più deboli."
         }
       }
+    },
+    "watch_window": {
+      "name": "Sorvegliare una fascia oraria",
+      "description": "Sorveglia un periodo — una grigliata, un'escursione — e attiva l'entità evento «Cambiamento della previsione» non appena una nuova corsa modifica ciò che vi è da attendersi: pioggia ora prevista o non più prevista, nettamente più o meno pioggia, temperatura massima tre kelvin più alta o più bassa, vento forte ora previsto o non più previsto. Una fascia con lo stesso nome viene sostituita; una fascia scompare quando il suo tempo è trascorso.",
+      "fields": {
+        "entry": {
+          "name": "Voce Swiss Meteo",
+          "description": "La voce la cui previsione viene sorvegliata."
+        },
+        "name": {
+          "name": "Nome",
+          "description": "A cosa serve la fascia; il nome compare nell'evento."
+        },
+        "start": {
+          "name": "Inizio",
+          "description": "Inizio della fascia."
+        },
+        "end": {
+          "name": "Fine",
+          "description": "Fine della fascia, al massimo 48 ore dopo l'inizio."
+        }
+      }
+    },
+    "unwatch_window": {
+      "name": "Non sorvegliare più una fascia oraria",
+      "description": "Rimuove una fascia sorvegliata prima che il suo tempo sia trascorso.",
+      "fields": {
+        "entry": {
+          "name": "Voce Swiss Meteo",
+          "description": "La voce la cui previsione viene sorvegliata."
+        },
+        "name": {
+          "name": "Nome",
+          "description": "Il nome con cui la fascia è sorvegliata."
+        }
+      }
     }
   },
   "selector": {
@@ -499,6 +535,24 @@
     },
     "history_import_failed": {
       "message": "Non è stato possibile importare lo storico della stazione: {error}"
+    },
+    "window_name": {
+      "message": "La fascia oraria ha bisogno di un nome."
+    },
+    "window_order": {
+      "message": "La fascia oraria finisce prima di iniziare."
+    },
+    "window_past": {
+      "message": "La fascia oraria è nel passato."
+    },
+    "window_long": {
+      "message": "Una fascia oraria dura al massimo 48 ore."
+    },
+    "window_count": {
+      "message": "Sono già sorvegliate venti fasce orarie; rimuovine prima una."
+    },
+    "window_unknown": {
+      "message": "Nessuna fascia oraria chiamata «{name}» è sorvegliata."
     }
   },
   "entity": {
@@ -822,6 +876,9 @@
       },
       "local_forecast_error": {
         "name": "Errore di previsione locale (24 h)"
+      },
+      "watched_windows": {
+        "name": "Fasce orarie sorvegliate"
       }
     },
     "binary_sensor": {
@@ -870,6 +927,25 @@
     "calendar": {
       "calendar": {
         "name": "Calendario"
+      }
+    },
+    "event": {
+      "forecast_change": {
+        "name": "Cambiamento della previsione",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "rain_expected": "Pioggia ora prevista",
+              "rain_cleared": "Pioggia non più prevista",
+              "more_rain": "Più pioggia",
+              "less_rain": "Meno pioggia",
+              "warmer": "Più caldo",
+              "colder": "Più freddo",
+              "wind_expected": "Vento forte ora previsto",
+              "wind_cleared": "Vento forte non più previsto"
+            }
+          }
+        }
       }
     }
   },

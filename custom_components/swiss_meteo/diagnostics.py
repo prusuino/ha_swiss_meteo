@@ -87,8 +87,15 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     climate = data.climate if data else None
     fog = data.fog if data else None
     local = data.local if data else None
+    watches = data.watches if data else None
     learned = local.data.learned if local and local.data else None
     return {
+        # the names of the windows are the user's own words and stay out
+        "watched_windows": {
+            "enabled": watches is not None,
+            "count": len(watches.watches) if watches else None,
+            "covered": sum(1 for watch in watches.watches.values() if watch.current is not None) if watches else None,
+        },
         "local": {
             "enabled": local is not None,
             "sensor_readable": local.data.measured is not None if local and local.data else None,

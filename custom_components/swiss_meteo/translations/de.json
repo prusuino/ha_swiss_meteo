@@ -437,6 +437,42 @@
           "description": "Trocken: wenigster Niederschlag. Sonnig: meister Sonnenschein. Windarm: schwächste Böen."
         }
       }
+    },
+    "watch_window": {
+      "name": "Zeitfenster beobachten",
+      "description": "Beobachtet einen Zeitraum — einen Grillabend, eine Wanderung — und löst die Ereignis-Entität «Prognoseänderung» aus, sobald ein neuer Lauf ändert, was darin zu erwarten ist: Regen neu erwartet oder nicht mehr erwartet, deutlich mehr oder weniger Regen, die Höchsttemperatur drei Kelvin höher oder tiefer, starker Wind neu erwartet oder nicht mehr. Ein Fenster mit gleichem Namen wird ersetzt; ein Fenster verschwindet, wenn seine Zeit vorbei ist.",
+      "fields": {
+        "entry": {
+          "name": "Swiss-Meteo-Eintrag",
+          "description": "Der Eintrag, dessen Prognose beobachtet wird."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Wofür das Fenster ist; der Name steht im Ereignis."
+        },
+        "start": {
+          "name": "Beginn",
+          "description": "Beginn des Fensters."
+        },
+        "end": {
+          "name": "Ende",
+          "description": "Ende des Fensters, höchstens 48 Stunden nach dem Beginn."
+        }
+      }
+    },
+    "unwatch_window": {
+      "name": "Zeitfenster nicht mehr beobachten",
+      "description": "Entfernt ein beobachtetes Zeitfenster, bevor seine Zeit vorbei ist.",
+      "fields": {
+        "entry": {
+          "name": "Swiss-Meteo-Eintrag",
+          "description": "Der Eintrag, dessen Prognose beobachtet wird."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Der Name, unter dem das Fenster beobachtet wird."
+        }
+      }
     }
   },
   "selector": {
@@ -499,6 +535,24 @@
     },
     "history_import_failed": {
       "message": "Der Stationsverlauf konnte nicht importiert werden: {error}"
+    },
+    "window_name": {
+      "message": "Das Zeitfenster braucht einen Namen."
+    },
+    "window_order": {
+      "message": "Das Zeitfenster endet, bevor es beginnt."
+    },
+    "window_past": {
+      "message": "Das Zeitfenster liegt in der Vergangenheit."
+    },
+    "window_long": {
+      "message": "Ein Zeitfenster ist höchstens 48 Stunden lang."
+    },
+    "window_count": {
+      "message": "Es werden bereits zwanzig Zeitfenster beobachtet; zuerst eines entfernen."
+    },
+    "window_unknown": {
+      "message": "Es wird kein Zeitfenster namens «{name}» beobachtet."
     }
   },
   "entity": {
@@ -822,6 +876,9 @@
       },
       "local_forecast_error": {
         "name": "Lokaler Prognosefehler (24 h)"
+      },
+      "watched_windows": {
+        "name": "Beobachtete Zeitfenster"
       }
     },
     "binary_sensor": {
@@ -870,6 +927,25 @@
     "calendar": {
       "calendar": {
         "name": "Kalender"
+      }
+    },
+    "event": {
+      "forecast_change": {
+        "name": "Prognoseänderung",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "rain_expected": "Regen neu erwartet",
+              "rain_cleared": "Regen nicht mehr erwartet",
+              "more_rain": "Mehr Regen",
+              "less_rain": "Weniger Regen",
+              "warmer": "Wärmer",
+              "colder": "Kälter",
+              "wind_expected": "Starker Wind neu erwartet",
+              "wind_cleared": "Starker Wind nicht mehr erwartet"
+            }
+          }
+        }
       }
     }
   },

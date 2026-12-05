@@ -437,6 +437,42 @@
           "description": "Dry: least precipitation. Sunny: most sunshine. Calm: lowest gusts."
         }
       }
+    },
+    "watch_window": {
+      "name": "Watch a window",
+      "description": "Watches a stretch of time — a barbecue, a hike — and fires the event entity \"Forecast change\" whenever a new run changes what to expect in it: rain now expected or no longer expected, clearly more or less rain, the highest temperature three kelvin up or down, strong wind now expected or no longer. A window of the same name is replaced; a window is dropped when its time has passed.",
+      "fields": {
+        "entry": {
+          "name": "Swiss Meteo entry",
+          "description": "The entry whose forecast is watched."
+        },
+        "name": {
+          "name": "Name",
+          "description": "What the window is for; it comes back in the event."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Beginning of the window."
+        },
+        "end": {
+          "name": "End",
+          "description": "End of the window, at most 48 hours after its start."
+        }
+      }
+    },
+    "unwatch_window": {
+      "name": "Stop watching a window",
+      "description": "Drops a watched window before its time has passed.",
+      "fields": {
+        "entry": {
+          "name": "Swiss Meteo entry",
+          "description": "The entry whose forecast is watched."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The name the window was watched under."
+        }
+      }
     }
   },
   "selector": {
@@ -499,6 +535,24 @@
     },
     "history_import_failed": {
       "message": "The station history could not be imported: {error}"
+    },
+    "window_name": {
+      "message": "The window needs a name."
+    },
+    "window_order": {
+      "message": "The window ends before it starts."
+    },
+    "window_past": {
+      "message": "The window lies in the past."
+    },
+    "window_long": {
+      "message": "A window is at most 48 hours long."
+    },
+    "window_count": {
+      "message": "Twenty windows are watched already; drop one first."
+    },
+    "window_unknown": {
+      "message": "No window named \"{name}\" is watched."
     }
   },
   "entity": {
@@ -822,6 +876,9 @@
       },
       "local_forecast_error": {
         "name": "Local Forecast Error (24 h)"
+      },
+      "watched_windows": {
+        "name": "Watched Windows"
       }
     },
     "binary_sensor": {
@@ -870,6 +927,25 @@
     "calendar": {
       "calendar": {
         "name": "Calendar"
+      }
+    },
+    "event": {
+      "forecast_change": {
+        "name": "Forecast Change",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "rain_expected": "Rain now expected",
+              "rain_cleared": "Rain no longer expected",
+              "more_rain": "More rain",
+              "less_rain": "Less rain",
+              "warmer": "Warmer",
+              "colder": "Colder",
+              "wind_expected": "Strong wind now expected",
+              "wind_cleared": "Strong wind no longer expected"
+            }
+          }
+        }
       }
     }
   },

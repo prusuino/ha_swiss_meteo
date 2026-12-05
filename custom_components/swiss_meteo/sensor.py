@@ -62,6 +62,7 @@ from .climatology import SUN as CLIMATE_SUN
 from .coordinator import EntryData, ForecastCoordinator, PrecipCoordinator, StationCoordinator
 from .derived import night_minimum
 from .forecast import day_from_hourly, hour_floor, value_at
+from .watch import WatchManager
 from .local import LEAD, READY_AFTER, SCORE_DAYS, TEMPERATURE, LocalCoordinator, LocalData
 from .device import device_info, entry_suffix, open_meteo_device_info, station_choice
 from .derived import (
@@ -163,6 +164,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             entities.append(PollenForecastSensor(hass, entry, data.open_meteo, species))
     if data.local is not None:
         entities += [LocalSensor(hass, entry, data.local, key) for key in LOCAL_KEYS]
+    if data.watches is not None:
+        entities.append(WatchedWindowsSensor(hass, entry, data.watches))
     entities.append(ForecastRunSensor(hass, entry, data.forecast))
     entities.append(TrafficSensor(hass, entry, data.forecast))
     async_add_entities(entities)
@@ -1052,3 +1055,32 @@ class LocalSensor(_Base[LocalCoordinator]):
         else:
             attrs["official"] = self._day_value(data, key)[1]
         return attrs
+
+
+class WatchedWindowsSensor(SensorEntity):
+    """How many windows are watched for a change of their forecast, with
+    the windows and what the run in use says about each as an attribute."""
+
+    _attr_has_entity_name = True
+    _attr_attribution = ATTRIBUTION
+    _attr_should_poll = False
+    _attr_translation_key = "watched_windows"
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, watches: WatchManager) -> None:
+        self._watches = watches
+        self._attr_unique_id = f"{entry.entry_id}_watched_windows"
+        self._attr_device_info = device_info(hass, entry)
+        self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_watched_windows"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self._watches.async_add_listener(self.async_write_ha_state))
+
+    @property
+    def native_value(self) -> int:
+        return len(self._watches.watches)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        windows = sorted(self._watches.watches.values(), key=lambda watch: watch.start)
+        return {"windows": [watch.as_dict() for watch in windows]}

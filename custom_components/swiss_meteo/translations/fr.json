@@ -437,6 +437,42 @@
           "description": "Sec : le moins de précipitations. Ensoleillé : le plus d'ensoleillement. Calme : les rafales les plus faibles."
         }
       }
+    },
+    "watch_window": {
+      "name": "Surveiller une plage horaire",
+      "description": "Surveille une période — un barbecue, une randonnée — et déclenche l'entité d'événement « Changement de prévision » dès qu'un nouveau run modifie ce qu'il faut y attendre : pluie désormais attendue ou plus attendue, nettement plus ou moins de pluie, température maximale de trois kelvins en plus ou en moins, vent fort désormais attendu ou plus attendu. Une plage du même nom est remplacée ; une plage disparaît une fois son temps écoulé.",
+      "fields": {
+        "entry": {
+          "name": "Entrée Swiss Meteo",
+          "description": "L'entrée dont la prévision est surveillée."
+        },
+        "name": {
+          "name": "Nom",
+          "description": "À quoi sert la plage ; le nom figure dans l'événement."
+        },
+        "start": {
+          "name": "Début",
+          "description": "Début de la plage."
+        },
+        "end": {
+          "name": "Fin",
+          "description": "Fin de la plage, au plus 48 heures après le début."
+        }
+      }
+    },
+    "unwatch_window": {
+      "name": "Ne plus surveiller une plage horaire",
+      "description": "Supprime une plage surveillée avant que son temps soit écoulé.",
+      "fields": {
+        "entry": {
+          "name": "Entrée Swiss Meteo",
+          "description": "L'entrée dont la prévision est surveillée."
+        },
+        "name": {
+          "name": "Nom",
+          "description": "Le nom sous lequel la plage est surveillée."
+        }
+      }
     }
   },
   "selector": {
@@ -499,6 +535,24 @@
     },
     "history_import_failed": {
       "message": "L'historique de la station n'a pas pu être importé : {error}"
+    },
+    "window_name": {
+      "message": "La plage horaire a besoin d'un nom."
+    },
+    "window_order": {
+      "message": "La plage horaire se termine avant de commencer."
+    },
+    "window_past": {
+      "message": "La plage horaire est dans le passé."
+    },
+    "window_long": {
+      "message": "Une plage horaire dure au plus 48 heures."
+    },
+    "window_count": {
+      "message": "Vingt plages horaires sont déjà surveillées ; supprimez-en une d'abord."
+    },
+    "window_unknown": {
+      "message": "Aucune plage horaire nommée « {name} » n'est surveillée."
     }
   },
   "entity": {
@@ -822,6 +876,9 @@
       },
       "local_forecast_error": {
         "name": "Erreur de prévision locale (24 h)"
+      },
+      "watched_windows": {
+        "name": "Plages horaires surveillées"
       }
     },
     "binary_sensor": {
@@ -870,6 +927,25 @@
     "calendar": {
       "calendar": {
         "name": "Calendrier"
+      }
+    },
+    "event": {
+      "forecast_change": {
+        "name": "Changement de prévision",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "rain_expected": "Pluie désormais attendue",
+              "rain_cleared": "Pluie plus attendue",
+              "more_rain": "Davantage de pluie",
+              "less_rain": "Moins de pluie",
+              "warmer": "Plus chaud",
+              "colder": "Plus froid",
+              "wind_expected": "Vent fort désormais attendu",
+              "wind_cleared": "Vent fort plus attendu"
+            }
+          }
+        }
       }
     }
   },

@@ -246,6 +246,9 @@
       },
       "local_forecast_error": {
         "default": "mdi:target-account"
+      },
+      "watched_windows": {
+        "default": "mdi:calendar-clock"
       }
     },
     "binary_sensor": {
@@ -289,6 +292,11 @@
     "image": {
       "radar_image": {
         "default": "mdi:radar"
+      }
+    },
+    "event": {
+      "forecast_change": {
+        "default": "mdi:calendar-alert"
       }
     }
   },
@@ -360,6 +368,20 @@
     },
     "is_foggy": {
       "condition": "mdi:weather-fog"
+    }
+  },
+  "services": {
+    "import_history": {
+      "service": "mdi:database-import"
+    },
+    "best_window": {
+      "service": "mdi:calendar-search"
+    },
+    "watch_window": {
+      "service": "mdi:calendar-plus"
+    },
+    "unwatch_window": {
+      "service": "mdi:calendar-remove"
     }
   }
 }

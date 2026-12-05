@@ -77,3 +77,39 @@ best_window:
             - dry
             - sunny
             - calm
+
+watch_window:
+  fields:
+    entry:
+      required: true
+      selector:
+        config_entry:
+          integration: swiss_meteo
+    name:
+      required: true
+      example: Barbecue
+      selector:
+        text:
+    start:
+      required: true
+      example: "2026-12-12 17:00:00"
+      selector:
+        datetime:
+    end:
+      required: true
+      example: "2026-12-12 22:00:00"
+      selector:
+        datetime:
+
+unwatch_window:
+  fields:
+    entry:
+      required: true
+      selector:
+        config_entry:
+          integration: swiss_meteo
+    name:
+      required: true
+      example: Barbecue
+      selector:
+        text:

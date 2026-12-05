@@ -40,6 +40,7 @@ from .device import entry_suffix, open_meteo_identifier
 from .fog import FogCoordinator
 from .const import CONF_OWN_TEMPERATURE
 from .local import LocalCoordinator, local_store
+from .watch import MAX_WATCHES, MAX_WINDOW, WatchManager, watch_store
 from .frontend import async_serve_frontend
 from .derived import best_window
 from .history import GROUPS, HistoryError, async_import_history
@@ -53,7 +54,7 @@ type SwissMeteoConfigEntry = ConfigEntry[EntryData]
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["weather", "sensor", "binary_sensor", "image", "calendar"]
+PLATFORMS = ["weather", "sensor", "binary_sensor", "image", "calendar", "event"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 SERVICE_IMPORT_HISTORY = "import_history"
@@ -76,6 +77,18 @@ WINDOW_SCHEMA = vol.Schema(
         vol.Required("criterion", default="dry"): vol.In(("dry", "sunny", "calm")),
     }
 )
+
+SERVICE_WATCH_WINDOW = "watch_window"
+WATCH_SCHEMA = vol.Schema(
+    {
+        vol.Required("entry"): cv.string,
+        vol.Required("name"): vol.All(cv.string, vol.Length(max=60)),
+        vol.Required("start"): cv.datetime,
+        vol.Required("end"): cv.datetime,
+    }
+)
+SERVICE_UNWATCH_WINDOW = "unwatch_window"
+UNWATCH_SCHEMA = vol.Schema({vol.Required("entry"): cv.string, vol.Required("name"): cv.string})
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -110,6 +123,40 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return result or {"found": False, "criterion": call.data["criterion"]}
 
     hass.services.async_register(DOMAIN, SERVICE_BEST_WINDOW, _best_window, schema=WINDOW_SCHEMA, supports_response=SupportsResponse.ONLY)
+
+    def _watches(call: ServiceCall) -> WatchManager:
+        entry = hass.config_entries.async_get_entry(call.data["entry"])
+        data: EntryData | None = getattr(entry, "runtime_data", None) if entry else None
+        if data is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="entry_not_loaded")
+        if data.watches is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_hourly")
+        return data.watches
+
+    async def _watch_window(call: ServiceCall) -> ServiceResponse:
+        watches = _watches(call)
+        name = call.data["name"].strip()
+        start, end = dt_util.as_utc(call.data["start"]), dt_util.as_utc(call.data["end"])
+        if not name:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="window_name")
+        if end <= start:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="window_order")
+        if end <= dt_util.utcnow():
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="window_past")
+        if end - start > MAX_WINDOW:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="window_long")
+        if name not in watches.watches and len(watches.watches) >= MAX_WATCHES:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="window_count")
+        return watches.async_watch(name, start, end).as_dict()
+
+    hass.services.async_register(DOMAIN, SERVICE_WATCH_WINDOW, _watch_window, schema=WATCH_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
+
+    async def _unwatch_window(call: ServiceCall) -> None:
+        name = call.data["name"].strip()
+        if not _watches(call).async_unwatch(name):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="window_unknown", translation_placeholders={"name": name})
+
+    hass.services.async_register(DOMAIN, SERVICE_UNWATCH_WINDOW, _unwatch_window, schema=UNWATCH_SCHEMA)
     websocket_api.async_register_command(hass, ws_radar_frames)
     websocket_api.async_register_command(hass, ws_map)
     websocket_api.async_register_command(hass, ws_climate)
@@ -300,6 +347,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         await local.async_refresh()
         entry.async_on_unload(forecast.async_add_listener(local.async_forecast_updated))
 
+    watches: WatchManager | None = None
+    if forecast.hourly_enabled:
+        # windows the user wants to hear about when their forecast changes
+        watches = WatchManager(hass, entry, forecast)
+        await watches.async_load()
+
     fog: FogCoordinator | None = None
     if station is not None:
         # judged from the station's values; other stations are read only when it is grey
@@ -307,11 +360,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         await fog.async_refresh()
 
     entry.runtime_data = EntryData(
-        forecast=forecast, station=station, precip=precip, pollen=pollen, warnings=warnings, radar=radar, open_meteo=open_meteo, climate=climate, fog=fog, local=local
+        forecast=forecast, station=station, precip=precip, pollen=pollen, warnings=warnings, radar=radar, open_meteo=open_meteo, climate=climate, fog=fog, local=local, watches=watches
     )
     await async_serve_frontend(hass)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if watches is not None:
+        # only now: a change found at once must reach the event entity
+        entry.async_on_unload(forecast.async_add_listener(watches.async_evaluate))
+        watches.async_evaluate()
     # asked for in the dialog that chose another weather station
     years = hass.data.get(DATA_PENDING_REWRITE, {}).pop(entry.entry_id, None)
     if years and station is not None:
@@ -331,6 +388,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) 
         await entry.runtime_data.forecast.async_save_forecast()
         if entry.runtime_data.local is not None:
             await entry.runtime_data.local.async_save()
+        if entry.runtime_data.watches is not None:
+            await entry.runtime_data.watches.async_save()
     return unloaded
 
 
@@ -340,4 +399,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) 
     await forecast_store(hass, entry.entry_id).async_remove()
     await climate_store(hass, entry.entry_id).async_remove()
     await local_store(hass, entry.entry_id).async_remove()
+    await watch_store(hass, entry.entry_id).async_remove()
 

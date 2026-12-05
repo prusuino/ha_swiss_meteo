@@ -29,6 +29,7 @@ A Home Assistant custom integration for the **MeteoSwiss** forecast and measurem
 - **A weather calendar**: the official warnings and the hot, frosty and very wet days of the forecast as calendar entries (off by default).
 - **Your station's climate**: the normal of the day (1991–2020), yesterday against its normal, the day's records back to the station's first year, the first frost and the first snow of the season.
 - **A forecast for your own place**: name an outdoor sensor of yours, and the integration learns how your place differs from the forecast point — by hour of the day and by clear or cloudy sky — and gives you the corrected temperatures, a frost sensor for your own garden and the proof of how far the forecast was off a day ahead.
+- **A word when the forecast changes**: name a stretch of time you care about — a barbecue, a hike — and an event fires when a new run changes what to expect in it: rain now expected or no longer, clearly warmer or colder, strong wind. With a notification blueprint.
 - **Rain and frost at a glance**: the next rain as a timestamp, "rain expected" for the coming hours, "frost tonight" for the garden.
 - **Official warnings matched to your place**: the MeteoSwiss warnings (via MeteoAlarm) are tested against your forecast point itself, with a banner on the cards.
 - **Pollen with the MeteoSwiss load classes**: seven species from the nearest of the 15 pollen stations.
@@ -262,6 +263,36 @@ data:
   criterion: dry   # dry | sunny | calm
 response_variable: window
 ```
+
+### Watched windows: a word when the forecast changes
+
+You planned a barbecue for Saturday evening on Wednesday's forecast. Did it change since? Name the window once, and the integration tells you when a new run changes what to expect in it — instead of you checking every day.
+
+```yaml
+action: swiss_meteo.watch_window
+data:
+  entry: <config entry id>
+  name: Barbecue
+  start: "2026-12-12 17:00:00"
+  end: "2026-12-12 22:00:00"
+```
+
+With every new run the window is summed up again — rain, rain probability, highest and lowest temperature, strongest gust, sunshine — and compared with what you were last told. The event entity `event.swiss_meteo_<id>_forecast_change` fires once for each change that matters:
+
+| Event type | Fires when, in the window |
+|---|---|
+| `rain_expected` / `rain_cleared` | a dry window (below 0.3 mm) now gets rain (1 mm or more), or the other way round |
+| `more_rain` / `less_rain` | a wet window changes by 3 mm or more |
+| `warmer` / `colder` | the highest temperature moves by 3 K or more |
+| `wind_expected` / `wind_cleared` | the strongest gust crosses your gust threshold |
+
+Each event carries the window's name, start and end and its summary after and before (`precipitation` and `precipitation_before`, and so on), so a notification can say what changed. The comparison is with what you were last told, not with the run before: a forecast that drifts a little with every run is noticed too, and nothing is repeated.
+
+`sensor.swiss_meteo_<id>_watched_windows` counts the windows and lists them, each with what the run in use says about it. A window may lie further ahead than the hourly forecast reaches; the watching starts with the first run that covers it. A window is at most 48 hours long, up to twenty are watched, one of the same name is replaced, and a window disappears when its time has passed — or with `swiss_meteo.unwatch_window` (entry and name). The windows survive a restart. Needs the hourly forecast; nothing is read for it.
+
+The blueprint sends the notification for you:
+
+[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fprusuino%2Fha_swiss_meteo%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fforecast_change_notification.yaml)
 
 ### Energy
 
