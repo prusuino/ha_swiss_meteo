@@ -14,13 +14,21 @@ integration's own extrapolation and is labelled as an estimate.
 The files are HDF5 (ODIM_H5) with one gzip-compressed chunk holding the
 640×710 field as big-endian doubles. That chunk is found by scanning for
 the zlib stream and inflating it — no HDF5 library is needed, the result
-is identical to a library read (verified against h5py)."""
+is identical to a library read (verified against h5py).
+
+A frame's file name ends in a two-letter code that says how the composite
+was built ("vl" on a normal day, another one while a radar station is out,
+seen "ul", "rl", "nl"). The name is therefore not always predictable: when
+the expected names are not there, the day's catalogue entry is read once
+and the frames are fetched under the names it lists."""
 from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
 import math
+import re
 import struct
 import zlib
 from array import array
@@ -37,13 +45,20 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .issues import IssueReporter
-from .const import CONF_POINT_LAT, CONF_POINT_LON, DATA_BASE, DOMAIN, USER_AGENT
+from .const import CONF_POINT_LAT, CONF_POINT_LON, DATA_BASE, DOMAIN, STAC_BASE, USER_AGENT
 from .traffic import Account
 
 _LOGGER = logging.getLogger(__name__)
 
 COLLECTION_RADAR = "ch.meteoschweiz.ogd-radar-precip"
 RADAR_BASE = f"{DATA_BASE}/{COLLECTION_RADAR}"
+CATALOGUE_BASE = f"{STAC_BASE}/{COLLECTION_RADAR}/items"
+DEFAULT_CODE = "vl"  # the composite code in a frame's name on a normal day
+# rzc + year (2) + day of year (3) + HHMM + composite code (2)
+_FRAME_NAME = re.compile(r"rzc(\d{9})(\w{2})\.001\.h5")
+# The catalogue (160 KB) is only read when the expected names are missing,
+# and then not more often than this.
+_CATALOGUE_EVERY = timedelta(minutes=14)
 UPDATE_INTERVAL = timedelta(minutes=5)
 _TIMEOUT = aiohttp.ClientTimeout(total=40, sock_connect=10)
 _MAX_AGE = timedelta(minutes=25)  # older frames are no "now" any more
@@ -91,10 +106,39 @@ def pixel_of(lat: float, lon: float) -> tuple[int, int]:
     return int((Y0 - north) // _PIXEL_M), int((east - X0) // _PIXEL_M)
 
 
-def frame_url(ts: datetime) -> str:
+def frame_url(ts: datetime, code: str = DEFAULT_CODE) -> str:
     """URL of the PRECIP frame ending at `ts` (UTC, multiple of 5 min)."""
     ts = ts.astimezone(UTC)
-    return f"{RADAR_BASE}/{ts:%Y%m%d}-ch/rzc{ts:%y}{ts.timetuple().tm_yday:03d}{ts:%H%M}vl.001.h5"
+    return f"{RADAR_BASE}/{ts:%Y%m%d}-ch/rzc{ts:%y}{ts.timetuple().tm_yday:03d}{ts:%H%M}{code}.001.h5"
+
+
+def catalogue_url(ts: datetime) -> str:
+    """URL of the catalogue entry listing the frames of `ts`'s day (UTC)."""
+    return f"{CATALOGUE_BASE}/{ts.astimezone(UTC):%Y%m%d}-ch"
+
+
+def frames_in_catalogue(raw: bytes) -> dict[datetime, tuple[str, str]]:
+    """Slot -> (URL, composite code) of the PRECIP frames a catalogue entry
+    lists. Anything that is not such a frame, or not on the data host, is
+    left out; an unreadable entry lists nothing."""
+    try:
+        assets = json.loads(raw).get("assets")
+    except (ValueError, AttributeError):
+        return {}
+    found: dict[datetime, tuple[str, str]] = {}
+    if not isinstance(assets, dict):
+        return found
+    for name, asset in assets.items():
+        match = _FRAME_NAME.fullmatch(str(name))
+        href = asset.get("href") if isinstance(asset, dict) else None
+        if match is None or not isinstance(href, str) or not href.startswith(f"{RADAR_BASE}/"):
+            continue
+        try:
+            ts = datetime.strptime(match[1], "%y%j%H%M").replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        found[ts] = (href, match[2])
+    return found
 
 
 def slot(now: datetime) -> datetime:
@@ -360,6 +404,9 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         self.issues = IssueReporter(hass, entry.entry_id)
         self._warned = False
         self._missing: set[datetime] = set()  # slots that were 404 (not published)
+        self._code = DEFAULT_CODE  # composite code of the newest frame names
+        self._named: dict[datetime, str] = {}  # slot -> URL, as the catalogue lists it
+        self._catalogue_at: datetime | None = None
         self._backfill: asyncio.Task[None] | None = None
         if not (0 <= self.row < ROWS and 0 <= self.col < COLS):
             raise ValueError("point outside the radar composite")
@@ -374,7 +421,8 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         return list(self._frames)
 
     async def _fetch(self, session: aiohttp.ClientSession, ts: datetime) -> bytes | None:
-        async with session.get(frame_url(ts), headers={"User-Agent": USER_AGENT}, timeout=_TIMEOUT) as resp:
+        url = self._named.get(ts) or frame_url(ts, self._code)
+        async with session.get(url, headers={"User-Agent": USER_AGENT}, timeout=_TIMEOUT) as resp:
             # A frame that is not published yet: the open-data host answers
             # 403 for an object that does not exist (seen 2026-11-22), 404 in
             # the documentation. Either way the frame before it is tried.
@@ -403,16 +451,54 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         self._add(Frame(ts=ts, crop=crop))
         return True
 
+    async def _load_newest(self, session: aiohttp.ClientSession, want: datetime) -> bool:
+        """The newest of the last three slots that is published."""
+        for ts in (want, want - timedelta(minutes=5), want - timedelta(minutes=10)):
+            if await self._load(session, ts):
+                return True
+        return False
+
+    async def _read_catalogue(self, session: aiohttp.ClientSession, want: datetime) -> bool:
+        """Learn the real names of the recent frames from the catalogue;
+        True if it lists one under another name than the one tried."""
+        oldest = want - timedelta(minutes=HISTORY_MINUTES + 10)
+        renamed = False
+        for day in sorted({oldest.date(), want.date()}):
+            url = catalogue_url(datetime(day.year, day.month, day.day, tzinfo=UTC))
+            async with session.get(url, headers={"User-Agent": USER_AGENT}, timeout=_TIMEOUT) as resp:
+                raw = await resp.read() if resp.status == 200 else b""
+            if self._account is not None:
+                self._account(1, len(raw))
+            for ts, (href, _code) in frames_in_catalogue(raw).items():
+                if ts < oldest or ts > want:
+                    continue
+                if href != (self._named.get(ts) or frame_url(ts, self._code)):
+                    renamed = True
+                    self._missing.discard(ts)
+                self._named[ts] = href
+        if self._named:
+            newest = max(self._named)
+            match = _FRAME_NAME.search(self._named[newest])
+            if match is not None and match[2] != self._code:
+                _LOGGER.info("Radar frames are now published with the composite code %s (was %s)", match[2], self._code)
+                self._code = match[2]
+                # slots that were only tried under the old code deserve another try
+                self._missing.clear()
+                renamed = True
+        return renamed
+
     async def _async_update_data(self) -> RadarData:
         now = dt_util.utcnow()
         session = async_get_clientsession(self.hass)
         want = slot(now)
         try:
-            got = False
-            for ts in (want, want - timedelta(minutes=5), want - timedelta(minutes=10)):
-                if await self._load(session, ts):
-                    got = True
-                    break
+            got = await self._load_newest(session, want)
+            if not got and (self._catalogue_at is None or now - self._catalogue_at >= _CATALOGUE_EVERY):
+                # None of the expected names is there: the frames are late,
+                # or they are published under another name today.
+                self._catalogue_at = now
+                if await self._read_catalogue(session, want):
+                    got = await self._load_newest(session, want)
             if not got and not self._frames:
                 raise RadarError("no radar frame for the last 15 minutes")
             newest = self._frames[-1].ts
@@ -437,6 +523,7 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         # forget 404 slots older than the history window
         cutoff = now - timedelta(minutes=HISTORY_MINUTES + 10)
         self._missing = {ts for ts in self._missing if ts >= cutoff}
+        self._named = {ts: url for ts, url in self._named.items() if ts >= cutoff}
         return await self.hass.async_add_executor_job(analyse, list(self._frames), now)
 
     async def _fill_history(self) -> None:

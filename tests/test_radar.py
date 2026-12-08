@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
 import math
 import struct
@@ -34,13 +35,16 @@ from custom_components.swiss_meteo.radar import (
     RadarCoordinator,
     RadarData,
     RadarError,
+    _CATALOGUE_EVERY,
     _level,
     _motion,
     analyse,
+    catalogue_url,
     crop_field,
     decode_crop,
     decode_field,
     frame_url,
+    frames_in_catalogue,
     lv95,
     pixel_of,
     render_frames,
@@ -545,3 +549,113 @@ async def test_history_without_a_frame_starts_at_the_current_slot(hass: HomeAssi
     assert len(session.calls) == 23
     assert session.urls()[0] == frame_url(T - 10 * MINUTES)
     assert session.urls()[-1] == frame_url(T - 120 * MINUTES)
+
+
+# --- frames published under another name -------------------------------------
+
+
+def catalogue(*frames: tuple[datetime, str], extra: dict | None = None) -> bytes:
+    """A catalogue entry listing the given (slot, composite code) frames."""
+    assets = {url.rsplit("/", 1)[1]: {"href": url} for url in (frame_url(ts, code) for ts, code in frames)}
+    return json.dumps({"id": "20261108-ch", "assets": {**assets, **(extra or {})}}).encode()
+
+
+def test_frame_url_takes_the_composite_code() -> None:
+    assert frame_url(T, "ul") == f"{RADAR_BASE}/20261108-ch/rzc263121025ul.001.h5"
+    assert catalogue_url(T).endswith("/ch.meteoschweiz.ogd-radar-precip/items/20261108-ch")
+
+
+def test_frames_in_catalogue_keeps_only_precip_frames_on_the_data_host() -> None:
+    raw = catalogue(
+        (T, "ul"),
+        (T - 5 * MINUTES, "vl"),
+        extra={
+            "cpc2631210250_00060.001.h5": {"href": f"{RADAR_BASE}/20261108-ch/cpc2631210250_00060.001.h5"},
+            "rzc263121015ul.001.h5": {"href": "https://elsewhere.example/rzc263121015ul.001.h5"},
+            "rzc263991015ul.001.h5": {"href": f"{RADAR_BASE}/20261108-ch/rzc263991015ul.001.h5"},  # day 399
+            "rzc263121010ul.001.h5": "not an asset",
+        },
+    )
+    assert frames_in_catalogue(raw) == {T: (frame_url(T, "ul"), "ul"), T - 5 * MINUTES: (frame_url(T - 5 * MINUTES), "vl")}
+    assert frames_in_catalogue(b"not json") == {}
+    assert frames_in_catalogue(b"[1, 2]") == {}
+    assert frames_in_catalogue(b'{"assets": []}') == {}
+
+
+async def test_frames_under_another_composite_code(hass: HomeAssistant, swiss_now, no_wait, freezer, caplog) -> None:
+    """A radar station is out: the names end in "ul" instead of "vl". The
+    catalogue is read once, then the frames are found under their names."""
+    caplog.set_level(logging.INFO)
+    slots = [T, T - 5 * MINUTES, T - 20 * MINUTES]
+    session = FakeSession({frame_url(ts, "ul"): radar_file() for ts in slots})
+    # the oldest listed frame still carries the usual code
+    session.routes[frame_url(T - 60 * MINUTES)] = radar_file()
+    # ... and what is older than the loop's two hours is not looked at
+    session.routes[catalogue_url(T)] = catalogue(*((ts, "ul") for ts in slots), (T - 60 * MINUTES, "vl"), (T - 240 * MINUTES, "ul"))
+    traffic: list[tuple[int, int]] = []
+    coordinator = RadarCoordinator(hass, make_entry(hass), lambda requests, nbytes: traffic.append((requests, nbytes)))
+    with patch(SESSION, return_value=session):
+        await coordinator.async_refresh()
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert coordinator.last_update_success and coordinator.data.frame_ts == T
+        assert [frame.ts for frame in coordinator.frames] == [T - 60 * MINUTES, T - 20 * MINUTES, T - 5 * MINUTES, T]
+        # three guesses, the catalogue, then the frame under its real name
+        assert session.urls("GET")[:5] == [
+            frame_url(T),
+            frame_url(T - 5 * MINUTES),
+            frame_url(T - 10 * MINUTES),
+            catalogue_url(T),
+            frame_url(T, "ul"),
+        ]
+        assert "composite code ul (was vl)" in caplog.text
+        assert (1, len(session.routes[catalogue_url(T)])) in traffic
+
+        # the next frame is guessed with the learned code, without the catalogue
+        session.routes[frame_url(T + 5 * MINUTES, "ul")] = radar_file()
+        freezer.move_to(T + 6 * MINUTES)
+        await coordinator.async_refresh()
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert coordinator.data.frame_ts == T + 5 * MINUTES
+    assert session.urls().count(catalogue_url(T)) == 1
+
+
+async def test_catalogue_is_not_read_at_every_refresh(hass: HomeAssistant, swiss_now, no_wait, freezer) -> None:
+    """Frames that are simply late: the catalogue has nothing new and is
+    left alone for a while; a frame under a new name is then picked up."""
+    session = served(T - 15 * MINUTES, T - 20 * MINUTES)
+    session.routes[catalogue_url(T)] = catalogue((T - 15 * MINUTES, "vl"), (T - 20 * MINUTES, "vl"))
+    coordinator = RadarCoordinator(hass, make_entry(hass))
+    with patch(SESSION, return_value=session):
+        await coordinator.async_refresh()
+        assert coordinator.last_update_success is False
+        assert session.urls().count(catalogue_url(T)) == 1
+
+        freezer.move_to(T + 11 * MINUTES)
+        await coordinator.async_refresh()
+        assert session.urls().count(catalogue_url(T)) == 1
+
+        session.routes[frame_url(T + 15 * MINUTES, "nl")] = radar_file()
+        session.routes[catalogue_url(T)] = catalogue((T + 15 * MINUTES, "nl"))
+        freezer.move_to(T + 5 * MINUTES + _CATALOGUE_EVERY + 2 * MINUTES)
+        await coordinator.async_refresh()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert session.urls().count(catalogue_url(T)) == 2
+    assert coordinator.last_update_success and coordinator.data.frame_ts == T + 15 * MINUTES
+
+
+async def test_catalogue_across_midnight_and_unreadable(hass: HomeAssistant, no_wait, freezer) -> None:
+    """Shortly after midnight UTC the history reaches into the day before:
+    both days are asked; an entry that does not answer lists nothing."""
+    midnight = datetime(2026, 11, 9, 0, 5, tzinfo=UTC)
+    freezer.move_to(midnight + MINUTES)
+    session = FakeSession({frame_url(midnight, "ul"): radar_file(), frame_url(midnight - 5 * MINUTES, "ul"): radar_file()})
+    session.routes[catalogue_url(midnight)] = catalogue((midnight, "ul"))
+    session.routes[catalogue_url(midnight - 10 * MINUTES)] = FakeResponse(503)
+    coordinator = RadarCoordinator(hass, make_entry(hass))
+    with patch(SESSION, return_value=session):
+        await coordinator.async_refresh()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert coordinator.last_update_success and coordinator.data.frame_ts == midnight
+    assert session.urls().count(catalogue_url(midnight - 10 * MINUTES)) == 1
+    # the frame before is found with the learned code, although the day before did not answer
+    assert [frame.ts for frame in coordinator.frames] == [midnight - 5 * MINUTES, midnight]
