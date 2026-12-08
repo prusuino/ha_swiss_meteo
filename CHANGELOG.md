@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.1 — 2026-12-08
+
+- **Fixed: the radar was unavailable since the morning of 8 December.** MeteoSwiss names a radar frame after the way the composite was built, and since 8 December the frames are published with another code in their name than the one the integration asked for (`ul` instead of `vl`). The radar sensors, the radar picture and the radar layer of the cards stayed empty, and a notice under Repairs said the radar could not be reached. When the newest frames are not there under the expected name, the integration now reads the day's catalogue entry and fetches the frames under the names listed there; it remembers the code and follows the next change the same way.
+- The catalogue entry (about 160 KB) is only read while frames are missing, and then at most every 14 minutes. On a normal day nothing more is read than before.
+
 ## 1.13.0 — 2026-12-05
 
 - **New: the local forecast — corrected by your own outdoor sensor.** Name an outdoor temperature sensor of yours in Configure, and the integration learns how your place differs from the forecast point: every hour the mean of the sensor is compared with what the forecast said for that hour, and the mean difference is kept per hour of the day and for clear and cloudy skies. After two days it is added to the hourly forecast. New entities: the local forecast temperature (with the next 48 hours as an attribute), the local night minimum, tomorrow's local minimum and maximum, and **Frost tonight (local)** — the frost sensor for a garden that is colder than the forecast point.

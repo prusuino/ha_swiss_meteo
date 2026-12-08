@@ -17,7 +17,7 @@ the zlib stream and inflating it — no HDF5 library is needed, the result
 is identical to a library read (verified against h5py).
 
 A frame's file name ends in a two-letter code that says how the composite
-was built ("vl" on a normal day, another one while a radar station is out,
+was built ("vl" on a normal day, at times another one,
 seen "ul", "rl", "nl"). The name is therefore not always predictable: when
 the expected names are not there, the day's catalogue entry is read once
 and the frames are fetched under the names it lists."""

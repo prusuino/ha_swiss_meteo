@@ -132,7 +132,7 @@ Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Sw
 
 `<id>` is a short per-entry code so that two places do not collide; names are translated (German, English, French, Italian), ids are not.
 
-The radar nowcast reads one frame every five minutes (30 KB when it is dry, up to 160 KB when it rains widely: 8 to 45 MB a day) and estimates the motion of the rain field within 80 km of your point from consecutive frames; the chip on the main card says "raining now", "rain in ~25 min" or how far the nearest rain is.
+The radar nowcast reads one frame every five minutes (30 KB when it is dry, up to 160 KB when it rains widely: 8 to 45 MB a day) and estimates the motion of the rain field within 80 km of your point from consecutive frames. At times MeteoSwiss publishes the frames under another name than usual; the integration then looks the names up in the day's catalogue entry (about 160 KB, at most every 14 minutes while frames are missing). The chip on the main card says "raining now", "rain in ~25 min" or how far the nearest rain is.
 
 Data updates: a new forecast run is looked for every 15 minutes with a single HEAD request and read when it appears (hourly values with every run, daily values at most every three hours); the station file is read every ten minutes, and so is the file of the precipitation station when one is chosen (a few kilobytes). Everything is read from `data.geo.admin.ch` over TLS.
 
