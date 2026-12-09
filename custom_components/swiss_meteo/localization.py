@@ -46,6 +46,18 @@ STRINGS: dict[str, dict[str, str]] = {
         "fr": "Qualité de l'air, indice UV, prévision pollinique (modèle CAMS, non officiel)",
         "it": "Qualità dell'aria, indice UV, previsione pollini (modello CAMS, non ufficiale)",
     },
+    "device_name_place": {
+        "de": "Warnungen {place}",
+        "en": "Warnings {place}",
+        "fr": "Alertes {place}",
+        "it": "Allerte {place}",
+    },
+    "model_place": {
+        "de": "Amtliche Warnungen für einen weiteren Ort (MeteoAlarm)",
+        "en": "Official warnings for a further place (MeteoAlarm)",
+        "fr": "Alertes officielles pour un autre lieu (MeteoAlarm)",
+        "it": "Allerte ufficiali per un altro luogo (MeteoAlarm)",
+    },
     "model_precip": {
         "de": "{station}, Niederschlag {precip}",
         "en": "{station}, precipitation {precip}",

@@ -125,6 +125,57 @@
       "cannot_connect": "L'elenco delle stazioni non è stato letto; la stazione attuale viene mantenuta."
     }
   },
+  "config_subentries": {
+    "place": {
+      "initiate_flow": {
+        "user": "Aggiungi un luogo per le allerte",
+        "reconfigure": "Sposta questo luogo"
+      },
+      "entry_type": "Luogo per le allerte",
+      "step": {
+        "user": {
+          "title": "Un altro luogo per le allerte",
+          "description": "Le allerte ufficiali si possono mostrare anche per altri luoghi: dove si trova la casa di vacanza, dove abitano i familiari, dove lavori. Posiziona il segnaposto o cerca una località o un NPA. Il luogo riceve un proprio dispositivo con due entità, il livello di allerta e un sensore sì/no, e i trigger di allerta valgono anche per esso. Per esso non viene letta alcuna previsione né alcun file in più: l'elenco delle allerte viene comunque letto per tutto il Paese.",
+          "data": {
+            "location": "Posizione",
+            "search": "Località o NPA (facoltativo; la ricerca sostituisce la posizione sulla mappa)"
+          }
+        },
+        "search": {
+          "title": "Scegli la località",
+          "description": "Le località che corrispondono alla ricerca.",
+          "data": {
+            "point": "Località"
+          }
+        },
+        "reconfigure": {
+          "title": "Sposta il luogo",
+          "description": "Riposiziona il segnaposto o cerca un'altra località o un altro NPA. Le due entità del luogo mantengono i loro ID e la loro cronologia; il dispositivo prende il nome del nuovo luogo.",
+          "data": {
+            "location": "Posizione",
+            "search": "Località o NPA (facoltativo; la ricerca sostituisce la posizione sulla mappa)"
+          }
+        },
+        "reconfigure_search": {
+          "title": "Scegli la località",
+          "description": "Le località che corrispondono alla ricerca.",
+          "data": {
+            "point": "Località"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Questo luogo è già configurato per questa voce.",
+        "warnings_off": "Le allerte ufficiali sono disattivate per questa voce. Attivale prima sotto Configura.",
+        "too_many_places": "Una voce accetta al massimo dieci altri luoghi.",
+        "reconfigure_successful": "Il luogo è stato spostato."
+      },
+      "error": {
+        "cannot_connect": "I dati aperti di MeteoSvizzera non sono stati letti. Controlla la connessione e riprova.",
+        "no_match": "Nessuna località corrisponde a questo testo; prova con il NPA o un'altra grafia."
+      }
+    }
+  },
   "triggers": {
     "rain_expected": {
       "name": "Pioggia prevista",

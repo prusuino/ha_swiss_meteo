@@ -32,6 +32,7 @@ A Home Assistant custom integration for the **MeteoSwiss** forecast and measurem
 - **A word when the forecast changes**: name a stretch of time you care about — a barbecue, a hike — and an event fires when a new run changes what to expect in it: rain now expected or no longer, clearly warmer or colder, strong wind. With a notification blueprint.
 - **Rain and frost at a glance**: the next rain as a timestamp, "rain expected" for the coming hours, "frost tonight" for the garden.
 - **Official warnings matched to your place**: the MeteoSwiss warnings (via MeteoAlarm) are tested against your forecast point itself, with a banner on the cards.
+- **Warnings for further places**: the holiday home, where your parents live, where you work — add a place to an entry and it gets its own warning level and warning sensor, with the same triggers. No forecast is set up for it and nothing more is read than the alerts that cover it.
 - **Pollen with the MeteoSwiss load classes**: seven species from the nearest of the 15 pollen stations.
 - **Rain from a gauge nearby**: besides its weather stations, MeteoSwiss runs about 140 automatic rain gauges at other places. Where one of them is closer to you, pick it and the measured precipitation comes from it, everything else still from the weather station.
 - **Optional: air quality, UV index and pollen forecast**: MeteoSwiss publishes none of the three as open data for a point, so a switch (off by default) adds them from Open-Meteo — modelled CAMS values on a device of their own, clearly labelled as not official MeteoSwiss data.
@@ -119,6 +120,7 @@ Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Sw
 | `sensor.swiss_meteo_<id>_pollen_level` | The highest load class of the day over the seven species: none, low, moderate, high, very high (MeteoSwiss classes, from the mean daily concentration), with the class per species as attributes. |
 | `sensor.swiss_meteo_<id>_warning_level` | The highest colour of the **official warnings** in force for the forecast point — none, yellow, orange, red (MeteoAlarm's levels; MeteoSwiss publishes its warnings through MeteoAlarm, the EUMETNET warning service). Attributes: the warnings in force and the announced ones (event, level, type, headline, description, instruction, onset, expiry, area names), counts, the next onset. Switzerland's alerts carry the warned area as polygons, so the integration matches them to your point itself — no region to pick, no key, one 1–20 KB feed read every ten minutes. |
 | `binary_sensor.swiss_meteo_<id>_warning_active` | On while an official warning is in force for the point (device class *safety*), with the warnings as attributes. |
+| `sensor.swiss_meteo_<id>_<place>_warning_level`, `binary_sensor.swiss_meteo_<id>_<place>_warning_active` | The same two for every [further place](#warnings-for-further-places) added to the entry, on a device of their own named after the place. |
 | `sensor.swiss_meteo_<id>_radar_rain_rate` / `_radar_rain_distance` / `_radar_rain_eta` | **Radar nowcast** from the MeteoSwiss precipitation composite (PRECIP, 1 km, every 5 minutes, 30 to 160 KB per frame): the rain rate at your point right now (mm/h, the 3×3 km maximum), the distance to the nearest rain cell within 60 km, and the estimated minutes until rain reaches the point, derived from the motion of the rain field between the last frames (0 while it rains, unknown when nothing is heading your way within two hours). An estimate of the integration, not an official nowcast — the official INCA nowcast is not open data. Can be switched off in the options. |
 | `image.swiss_meteo_<id>_radar` | The newest radar frame around the point as a 200 × 200 km picture (1 km per pixel, rain-rate colours), for the picture cards. |
 | `binary_sensor.swiss_meteo_<id>_raining` / `_rain_approaching` | Radar: on while it rains at the point (0.1 mm/h or more), and on while it rains or rain is estimated within 30 minutes. |
@@ -189,6 +191,19 @@ The neighbours are there for a reason: a single station without sun may stand in
 At night there is no sunshine to go by: low stratus found by day is kept while the air stays moist and it does not rain, and fog is told by the saturated air alone. The sunshine is judged while the sun stands at least 12° high — around noon only in December. **All of it is an estimate from point measurements, not an observation.**
 
 What it reads: nothing while your station is in the sun or it is night. While the station is grey by day, the 10-minute files of up to five other stations (two neighbours, three higher ones; 5 to 15 KB each) every twenty minutes — a megabyte or two on a grey day, counted by the traffic sensor. The station list is read once to choose them.
+
+## Warnings for further places
+
+The official warnings are matched to the forecast point of an entry. Often there are more places you care about: where the holiday home stands, where relatives live, where you work. Such a place does not need an entry of its own with a forecast, a station and all its sensors — add it to an entry as a **place for warnings**:
+
+1. **Settings → Devices & services → Swiss Meteo**, and on the entry choose **Add a place for warnings**.
+2. Set the marker on the map, or type a place or postal code and pick it from the matches (the place search knows the same names as the setup). A place set by the marker is named after the nearest forecast point and kept exactly where the marker stands.
+
+Each place gets a device of its own, *Warnings <place>*, with two entities: the **warning level** (none, yellow, orange, red, with the warnings in force and announced as attributes) and **Warning active** (on while a warning is in force). They behave like those of the forecast point: the triggers **Warning issued** and **Warning cleared** and the condition **A warning is in force** take them, and the warning banner of the cards shows them when you name the level sensor as `warning_entity`.
+
+What it costs: nothing but the alerts themselves. The list of warnings is read for the whole country anyway; the place is tested against the same list, and only an alert that covers it is read in full (about 45 KB, once). A place without a warning reads nothing.
+
+The place's menu (⋮) has **Move this place** — the two entities keep their ids and history — and **Delete**, which removes the device and its entities. An entry takes up to ten places; they need the official warnings switched on for the entry. The calendar and the forecast stay those of the entry's own point.
 
 ## Automations
 
@@ -481,7 +496,7 @@ Copy `custom_components/swiss_meteo` into your `custom_components` directory and
 4. Done. The **Configure** dialog switches the hourly forecast, the extended values, the official warnings, the radar nowcast and the optional Open-Meteo values on or off, sets the **gust threshold** for "strong wind expected" (30–150 km/h, 60 by default) and lets you pick another weather station or precipitation station (the eight nearest of each are listed) or pollen station, and takes your **own outdoor temperature sensor** for the [local forecast](#local-forecast-corrected-by-your-own-outdoor-sensor); a change reloads the entry, entity ids and history are kept. With another weather station the dialog asks whether the long-term statistics are kept or rewritten from the new station's archive ([details](#station-history)).
    **Reconfigure** (the entry's ⋮ menu) moves the entry to another place: move the marker or search for a place or postal code, then pick the forecast point and stations around it as in the setup. Entities, ids and history are kept; the entry title follows the new point.
 
-Each entry is one place; add the integration again for another postal code or a summit.
+Each entry is one place; add the integration again for another postal code or a summit. If all you want for another place are the official warnings, add it to an entry as a [place for warnings](#warnings-for-further-places) instead.
 
 ## Removal
 

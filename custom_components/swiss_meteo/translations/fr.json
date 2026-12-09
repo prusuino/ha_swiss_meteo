@@ -125,6 +125,57 @@
       "cannot_connect": "La liste des stations n'a pas pu être lue ; la station actuelle est conservée."
     }
   },
+  "config_subentries": {
+    "place": {
+      "initiate_flow": {
+        "user": "Ajouter un lieu pour les alertes",
+        "reconfigure": "Déplacer ce lieu"
+      },
+      "entry_type": "Lieu pour les alertes",
+      "step": {
+        "user": {
+          "title": "Un autre lieu pour les alertes",
+          "description": "Les alertes officielles peuvent aussi être affichées pour d'autres lieux : là où se trouve la résidence de vacances, là où habitent des proches, là où vous travaillez. Placez le repère ou cherchez une localité ou un NPA. Le lieu reçoit son propre appareil avec deux entités, le niveau d'alerte et un capteur oui/non, et les déclencheurs d'alerte valent aussi pour lui. Aucune prévision n'est lue pour lui, ni aucun fichier supplémentaire : la liste des alertes est de toute façon lue pour tout le pays.",
+          "data": {
+            "location": "Lieu",
+            "search": "Localité ou NPA (facultatif ; la recherche remplace la position sur la carte)"
+          }
+        },
+        "search": {
+          "title": "Choisir la localité",
+          "description": "Les localités correspondant à la recherche.",
+          "data": {
+            "point": "Localité"
+          }
+        },
+        "reconfigure": {
+          "title": "Déplacer le lieu",
+          "description": "Replacez le repère ou cherchez une autre localité ou un autre NPA. Les deux entités du lieu gardent leurs identifiants et leur historique ; l'appareil prend le nom du nouveau lieu.",
+          "data": {
+            "location": "Lieu",
+            "search": "Localité ou NPA (facultatif ; la recherche remplace la position sur la carte)"
+          }
+        },
+        "reconfigure_search": {
+          "title": "Choisir la localité",
+          "description": "Les localités correspondant à la recherche.",
+          "data": {
+            "point": "Localité"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Ce lieu est déjà configuré pour cette entrée.",
+        "warnings_off": "Les alertes officielles sont désactivées pour cette entrée. Activez-les d'abord sous Configurer.",
+        "too_many_places": "Une entrée accepte au plus dix autres lieux.",
+        "reconfigure_successful": "Le lieu a été déplacé."
+      },
+      "error": {
+        "cannot_connect": "Les données ouvertes de MétéoSuisse n'ont pas pu être lues. Vérifiez la connexion et réessayez.",
+        "no_match": "Aucune localité ne correspond à ce texte ; essayez le NPA ou une autre orthographe."
+      }
+    }
+  },
   "triggers": {
     "rain_expected": {
       "name": "Pluie attendue",

@@ -1,6 +1,8 @@
 """Device info and entity-id helpers shared by the platforms."""
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -20,6 +22,10 @@ from .const import (
 )
 from .localization import t
 
+if TYPE_CHECKING:
+    from .meteoalarm import Place
+
+WARNINGS_URL = "https://www.meteoswiss.admin.ch/weather/hazards.html"
 CONFIGURATION_URL = "https://opendatadocs.meteoswiss.ch/e-forecast-data/e4-local-forecast-data"
 OPEN_METEO_URL = "https://open-meteo.com/en/docs/air-quality-api"
 
@@ -69,6 +75,24 @@ def device_info(hass: HomeAssistant, entry: ConfigEntry) -> DeviceInfo:
 
 def open_meteo_identifier(entry: ConfigEntry) -> tuple[str, str]:
     return (DOMAIN, f"{entry.entry_id}_open_meteo")
+
+
+def place_identifier(entry: ConfigEntry, key: str) -> tuple[str, str]:
+    return (DOMAIN, f"{entry.entry_id}_{key}")
+
+
+def place_device_info(hass: HomeAssistant, entry: ConfigEntry, place: Place) -> DeviceInfo:
+    """A further place of the entry gets a device of its own, named after
+    the place: its two warning entities are not those of the forecast point."""
+    return DeviceInfo(
+        identifiers={place_identifier(entry, place.key)},
+        sw_version=VERSION,
+        name=t("device_name_place", hass, place=place.name),
+        manufacturer=t("manufacturer", hass),
+        model=t("model_place", hass),
+        entry_type=DeviceEntryType.SERVICE,
+        configuration_url=WARNINGS_URL,
+    )
 
 
 def links_by_device_id() -> bool:

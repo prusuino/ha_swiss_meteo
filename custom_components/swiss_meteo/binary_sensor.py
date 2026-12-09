@@ -14,7 +14,8 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import slugify
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
@@ -46,9 +47,9 @@ from .derived import (
     todays_high,
     window_sum,
 )
-from .device import device_info, entry_suffix
+from .device import device_info, entry_suffix, place_device_info
 from .local import LocalCoordinator
-from .meteoalarm import WarningsCoordinator
+from .meteoalarm import Place, WarningsCoordinator, WarningsData
 from .radar import RadarCoordinator
 
 RAIN_WINDOW_HOURS = 6
@@ -59,7 +60,7 @@ FROST_THRESHOLD = 0.0
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     data: EntryData = entry.runtime_data
     entities: list[BinarySensorEntity] = []
     if data.forecast.hourly_enabled:
@@ -70,6 +71,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         entities.append(LocalFrostTonightSensor(hass, entry, data.local))
     if data.warnings is not None:
         entities.append(WarningActiveSensor(hass, entry, data.warnings))
+        for place in data.warnings.places:
+            async_add_entities([PlaceWarningActiveSensor(hass, entry, data.warnings, place)], config_subentry_id=place.key)
     if data.radar is not None:
         entities += [RainingSensor(hass, entry, data.radar), RainApproachingSensor(hass, entry, data.radar)]
     async_add_entities(entities)
@@ -221,16 +224,39 @@ class WarningActiveSensor(CoordinatorEntity[WarningsCoordinator], BinarySensorEn
         return super().available and self.coordinator.fresh
 
     @property
+    def _warnings(self) -> WarningsData | None:
+        """The warnings this entity tells: those of the forecast point."""
+        return self.coordinator.data
+
+    @property
     def is_on(self) -> bool | None:
-        data = self.coordinator.data
+        data = self._warnings
         return bool(data.active) if data else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        data = self.coordinator.data
+        data = self._warnings
         if data is None:
             return {}
         return {"level": data.level(), "count": len(data.active), "upcoming": len(data.upcoming), "warnings": data.as_list(brief=True)}
+
+
+class PlaceWarningActiveSensor(WarningActiveSensor):
+    """The same for a further place of the entry, on the device of that
+    place. Its unique id ends like the one of the forecast point, so the
+    warning triggers and the condition take it as well."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: WarningsCoordinator, place: Place) -> None:
+        super().__init__(hass, entry, coordinator)
+        self._place = place
+        self._attr_unique_id = f"{entry.entry_id}_{place.key}_warning_active"
+        self._attr_device_info = place_device_info(hass, entry, place)
+        self.entity_id = f"binary_sensor.{DOMAIN}_{entry_suffix(entry)}_{slugify(place.name)}_warning_active"
+
+    @property
+    def _warnings(self) -> WarningsData | None:
+        data = self.coordinator.data
+        return data.places.get(self._place.key) if data else None
 
 
 class _RadarBinary(CoordinatorEntity[RadarCoordinator], BinarySensorEntity):

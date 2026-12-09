@@ -125,6 +125,57 @@
       "cannot_connect": "Die Stationsliste konnte nicht gelesen werden; die bisherige Station bleibt."
     }
   },
+  "config_subentries": {
+    "place": {
+      "initiate_flow": {
+        "user": "Ort für Warnungen hinzufügen",
+        "reconfigure": "Diesen Ort verschieben"
+      },
+      "entry_type": "Ort für Warnungen",
+      "step": {
+        "user": {
+          "title": "Ein weiterer Ort für Warnungen",
+          "description": "Die amtlichen Warnungen lassen sich auch für weitere Orte anzeigen: wo die Ferienwohnung steht, wo Angehörige wohnen, wo du arbeitest. Setze die Markierung oder suche nach einem Ort oder einer PLZ. Der Ort bekommt ein eigenes Gerät mit zwei Entitäten, der Warnstufe und einem Ja/Nein-Sensor, und die Warn-Auslöser gelten auch für ihn. Dafür wird keine Prognose gelesen und keine weitere Datei: die Liste der Warnungen wird ohnehin für das ganze Land gelesen.",
+          "data": {
+            "location": "Standort",
+            "search": "Ort oder PLZ (optional; die Suche ersetzt die Kartenposition)"
+          }
+        },
+        "search": {
+          "title": "Ort wählen",
+          "description": "Die Orte, die zur Suche passen.",
+          "data": {
+            "point": "Ort"
+          }
+        },
+        "reconfigure": {
+          "title": "Ort verschieben",
+          "description": "Setze die Markierung neu oder suche nach einem anderen Ort oder einer PLZ. Die zwei Entitäten des Ortes behalten ihre IDs und ihren Verlauf; das Gerät heisst nach dem neuen Ort.",
+          "data": {
+            "location": "Standort",
+            "search": "Ort oder PLZ (optional; die Suche ersetzt die Kartenposition)"
+          }
+        },
+        "reconfigure_search": {
+          "title": "Ort wählen",
+          "description": "Die Orte, die zur Suche passen.",
+          "data": {
+            "point": "Ort"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Dieser Ort ist für diesen Eintrag schon eingerichtet.",
+        "warnings_off": "Die amtlichen Warnungen sind für diesen Eintrag ausgeschaltet. Schalte sie zuerst unter Konfigurieren ein.",
+        "too_many_places": "Ein Eintrag nimmt höchstens zehn weitere Orte auf.",
+        "reconfigure_successful": "Der Ort wurde verschoben."
+      },
+      "error": {
+        "cannot_connect": "Die Open Data von MeteoSchweiz konnten nicht gelesen werden. Verbindung prüfen und erneut versuchen.",
+        "no_match": "Kein Ort passt zu diesem Text; versuche die PLZ oder eine andere Schreibweise."
+      }
+    }
+  },
   "triggers": {
     "rain_expected": {
       "name": "Regen erwartet",

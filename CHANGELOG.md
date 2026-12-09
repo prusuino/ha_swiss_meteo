@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **New: warnings for further places.** An entry can now name further places the official warnings are told for — where the holiday home stands, where relatives live, where you work — without setting up a forecast for them. On the entry, choose **Add a place for warnings**, then set the marker or search for a place or postal code. Each place gets a device of its own with the warning level and the *Warning active* sensor; the triggers **Warning issued** and **Warning cleared** and the condition **A warning is in force** take them as well. The place's menu moves or deletes it. See *Warnings for further places* in the README.
+- **Nothing more is read for a place than the alerts that cover it.** The list of warnings is read for the whole country anyway; a place without a warning costs nothing, a warning that covers it about 45 KB once.
+- Up to ten places per entry; they need the official warnings switched on for the entry. Nothing changes for entries without further places.
+
 ## 1.13.1 — 2026-12-08
 
 - **Fixed: the radar was unavailable since the morning of 8 December.** MeteoSwiss names a radar frame after the way the composite was built, and since 8 December the frames are published with another code in their name than the one the integration asked for (`ul` instead of `vl`). The radar sensors, the radar picture and the radar layer of the cards stayed empty, and a notice under Repairs said the radar could not be reached. When the newest frames are not there under the expected name, the integration now reads the day's catalogue entry and fetches the frames under the names listed there; it remembers the code and follows the next change the same way.

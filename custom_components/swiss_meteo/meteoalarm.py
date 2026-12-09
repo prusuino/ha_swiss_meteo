@@ -7,6 +7,10 @@ are found by testing the forecast point against them: no region list,
 no API key. The list of alerts in force is read from MeteoAlarm's Atom
 feed; the few alerts that cover the point are then read in full.
 
+An entry can name further places (a holiday home, where the parents
+live): the same feed is tested against their coordinates as well, and
+only the alerts covering one of them are read in addition.
+
 Levels are MeteoAlarm's three colours: yellow (moderate), orange
 (severe), red (extreme)."""
 from __future__ import annotations
@@ -27,7 +31,7 @@ from homeassistant.util import dt as dt_util
 
 from .issues import IssueReporter
 from .traffic import Account, transferred
-from .const import CONF_POINT_LAT, CONF_POINT_LON, DOMAIN, USER_AGENT
+from .const import CONF_POINT_LAT, CONF_POINT_LON, CONF_POINT_NAME, DOMAIN, SUBENTRY_PLACE, USER_AGENT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -114,6 +118,7 @@ class WarningsData:
     items: list[Warning] = field(default_factory=list)  # those covering the point, active first, highest first
     total: int = 0  # alerts in the feed (whole country)
     unlocated: int = 0  # alerts without a polygon (cannot be placed)
+    places: dict[str, WarningsData] = field(default_factory=dict)  # the same for each further place, by its key
 
     @property
     def active(self) -> list[Warning]:
@@ -428,6 +433,33 @@ def covering(entries: list[FeedEntry], lat: float, lon: float, now: datetime) ->
     ]
 
 
+# --- further places --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Place:
+    """A further place the warnings are told for."""
+
+    key: str  # the id of its subentry
+    name: str
+    lat: float
+    lon: float
+
+
+def extra_places(entry: ConfigEntry) -> list[Place]:
+    """The further places of an entry, in the order they were added."""
+    places: list[Place] = []
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type != SUBENTRY_PLACE:
+            continue
+        try:
+            lat, lon = float(subentry.data[CONF_POINT_LAT]), float(subentry.data[CONF_POINT_LON])
+        except (KeyError, TypeError, ValueError):
+            continue
+        places.append(Place(subentry.subentry_id, str(subentry.data.get(CONF_POINT_NAME) or subentry.title), lat, lon))
+    return places
+
+
 # --- coordinator ---------------------------------------------------------------
 
 # Refreshes in a row without the feed before a Repairs notice (an hour).
@@ -435,13 +467,15 @@ _ISSUE_AFTER = 6
 
 
 class WarningsCoordinator(DataUpdateCoordinator[WarningsData]):
-    """The warnings in force or announced for the entry's point."""
+    """The warnings in force or announced for the entry's point, and for
+    each further place of the entry (`data.places`)."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, account: Account | None = None) -> None:
         super().__init__(hass, _LOGGER, name=f"{DOMAIN} warnings", update_interval=UPDATE_INTERVAL, config_entry=entry)
         self.entry = entry
         self.lat = float(entry.data[CONF_POINT_LAT])
         self.lon = float(entry.data[CONF_POINT_LON])
+        self.places = extra_places(entry)
         self.issues = IssueReporter(hass, entry.entry_id)
         self._account = account  # the entry's traffic counter
         self._warned = False
@@ -489,18 +523,28 @@ class WarningsCoordinator(DataUpdateCoordinator[WarningsData]):
             self._length = length if length is not None else str(len(body))
             self._read_at = now
         entries = self._entries or []
-        here = covering(entries, self.lat, self.lon, now)
-        for entry in here:
-            if entry.identifier not in self._alerts:
-                if not entry.cap_url:
-                    raise WarningsError("MeteoAlarm feed names no alert document")
-                self._alerts[entry.identifier] = parse_cap(await self._get(session, entry.cap_url))
+        # the entry's own point under "", then the further places
+        spots = [("", self.lat, self.lon)] + [(place.key, place.lat, place.lon) for place in self.places]
+        found = {key: covering(entries, lat, lon, now) for key, lat, lon in spots}
+        for here in found.values():
+            for entry in here:
+                if entry.identifier not in self._alerts:
+                    if not entry.cap_url:
+                        raise WarningsError("MeteoAlarm feed names no alert document")
+                    self._alerts[entry.identifier] = parse_cap(await self._get(session, entry.cap_url))
         listed = {entry.identifier for entry in entries}
         self._alerts = {identifier: alert for identifier, alert in self._alerts.items() if identifier in listed}
-        payload = {"warnings": [{"alert": self._alerts[entry.identifier]} for entry in here]}
-        data = parse_warnings(payload, self.lat, self.lon, self.hass.config.language, now)
-        data.total = len(entries)
-        data.unlocated = sum(1 for entry in entries if not entry.rings)
+        unlocated = sum(1 for entry in entries if not entry.rings)
+
+        def at(key: str, lat: float, lon: float) -> WarningsData:
+            payload = {"warnings": [{"alert": self._alerts[entry.identifier]} for entry in found[key]]}
+            data = parse_warnings(payload, lat, lon, self.hass.config.language, now)
+            data.total = len(entries)
+            data.unlocated = unlocated
+            return data
+
+        data = at("", self.lat, self.lon)
+        data.places = {place.key: at(place.key, place.lat, place.lon) for place in self.places}
         return data
 
     async def _async_update_data(self) -> WarningsData:

@@ -125,6 +125,57 @@
       "cannot_connect": "The station list could not be read; the current station is kept."
     }
   },
+  "config_subentries": {
+    "place": {
+      "initiate_flow": {
+        "user": "Add a place for warnings",
+        "reconfigure": "Move this place"
+      },
+      "entry_type": "Place for warnings",
+      "step": {
+        "user": {
+          "title": "A further place for warnings",
+          "description": "The official warnings can be told for further places as well: where the holiday home stands, where relatives live, where you work. Set the marker, or search for a place or postal code. The place gets a device of its own with two entities, the warning level and a yes/no sensor, and the warning triggers work for it too. No forecast is read for it, and no further file: the list of warnings is read for the whole country anyway.",
+          "data": {
+            "location": "Location",
+            "search": "Place or postal code (optional; searching replaces the map location)"
+          }
+        },
+        "search": {
+          "title": "Choose the place",
+          "description": "The places matching your search.",
+          "data": {
+            "point": "Place"
+          }
+        },
+        "reconfigure": {
+          "title": "Move the place",
+          "description": "Set the marker anew or search for another place or postal code. The two entities of the place keep their ids and history; the device is named after the new place.",
+          "data": {
+            "location": "Location",
+            "search": "Place or postal code (optional; searching replaces the map location)"
+          }
+        },
+        "reconfigure_search": {
+          "title": "Choose the place",
+          "description": "The places matching your search.",
+          "data": {
+            "point": "Place"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "This place is already set up for this entry.",
+        "warnings_off": "The official warnings are switched off for this entry. Switch them on under Configure first.",
+        "too_many_places": "An entry takes at most ten further places.",
+        "reconfigure_successful": "The place was moved."
+      },
+      "error": {
+        "cannot_connect": "The MeteoSwiss open data could not be read. Check the connection and try again.",
+        "no_match": "No place matches this text; try the postal code or another spelling."
+      }
+    }
+  },
   "triggers": {
     "rain_expected": {
       "name": "Rain expected",

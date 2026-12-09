@@ -132,6 +132,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "feed_alerts": warnings.data.total if warnings and warnings.data else None,
             "unlocated": warnings.data.unlocated if warnings and warnings.data else None,
             "matching": [{"event": w.event, "level": w.level, "type": w.type_key, "upcoming": w.upcoming} for w in warnings.data.items] if warnings and warnings.data else None,
+            # further places: how many, and what was found there; their names and coordinates stay out
+            "places": len(warnings.places) if warnings else None,
+            "places_matching": [len(found.items) for found in warnings.data.places.values()] if warnings and warnings.data else None,
         },
         "open_meteo": {
             "enabled": open_meteo is not None,

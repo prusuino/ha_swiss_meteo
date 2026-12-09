@@ -46,6 +46,10 @@ CONF_POLLEN_STATION_NAME = "pollen_station_name"
 CONF_HOURLY = "hourly"  # hourly forecast on/off (the expensive part)
 CONF_EXTENDED = "extended"  # uncertainty quantiles, cloud layers, zero-degree level
 CONF_WARNINGS = "warnings"  # official warnings (MeteoAlarm) on/off
+# A further place the warnings are told for: a subentry of the entry, holding
+# its name and coordinates (CONF_POINT_NAME, CONF_POINT_LAT, CONF_POINT_LON).
+SUBENTRY_PLACE = "place"
+MAX_PLACES = 10
 CONF_RADAR = "radar"  # radar nowcast (PRECIP composite every 5 min) on/off
 CONF_OPEN_METEO = "open_meteo"  # air quality, UV index, pollen forecast from Open-Meteo (opt-in)
 CONF_GUST_THRESHOLD = "gust_threshold"  # km/h for "strong wind expected"

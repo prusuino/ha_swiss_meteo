@@ -28,7 +28,8 @@ from homeassistant.const import (
     UnitOfVolumetricFlux,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import slugify
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -64,7 +65,7 @@ from .derived import night_minimum
 from .forecast import day_from_hourly, hour_floor, value_at
 from .watch import WatchManager
 from .local import LEAD, READY_AFTER, SCORE_DAYS, TEMPERATURE, LocalCoordinator, LocalData
-from .device import device_info, entry_suffix, open_meteo_device_info, station_choice
+from .device import device_info, entry_suffix, open_meteo_device_info, place_device_info, station_choice
 from .derived import (
     HDD_BASE,
     HDD_THRESHOLD,
@@ -82,7 +83,7 @@ from .derived import (
 )
 from .fog import STATES as FOG_STATES, FogCoordinator
 from .forecast import daily_values
-from .meteoalarm import LEVELS as WARNING_LEVELS, WarningsCoordinator
+from .meteoalarm import LEVELS as WARNING_LEVELS, Place, WarningsCoordinator, WarningsData
 from .open_meteo import AQI_LEVELS, POLLEN_SPECIES, OpenMeteoCoordinator, aqi_level
 from .radar import RadarCoordinator
 from .pollen import LEVELS, SPECIES, PollenCoordinator
@@ -124,7 +125,7 @@ _STATION_META: dict[str, tuple[SensorDeviceClass | None, str | None, SensorState
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     data: EntryData = entry.runtime_data
     entities: list[SensorEntity] = []
     if data.station is not None:
@@ -153,6 +154,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         entities.append(PollenLevelSensor(hass, entry, data.pollen))
     if data.warnings is not None:
         entities.append(WarningLevelSensor(hass, entry, data.warnings))
+        for place in data.warnings.places:
+            async_add_entities([PlaceWarningLevelSensor(hass, entry, data.warnings, place)], config_subentry_id=place.key)
     if data.radar is not None:
         entities += [RadarRateSensor(hass, entry, data.radar), RadarDistanceSensor(hass, entry, data.radar), RadarEtaSensor(hass, entry, data.radar)]
     if data.open_meteo is not None:
@@ -643,12 +646,18 @@ class WarningLevelSensor(_Base[WarningsCoordinator]):
         return super().available and self.coordinator.fresh
 
     @property
+    def _warnings(self) -> WarningsData | None:
+        """The warnings this entity tells: those of the forecast point."""
+        return self.coordinator.data
+
+    @property
     def native_value(self) -> str | None:
-        return self.coordinator.data.level() if self.coordinator.data else None
+        data = self._warnings
+        return data.level() if data else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        data = self.coordinator.data
+        data = self._warnings
         if data is None:
             return {}
         active = data.active
@@ -663,6 +672,22 @@ class WarningLevelSensor(_Base[WarningsCoordinator]):
             "feed_alerts": data.total,
             "fetched": data.fetched.isoformat(),
         }
+
+
+class PlaceWarningLevelSensor(WarningLevelSensor):
+    """The same for a further place of the entry, on the device of that place."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: WarningsCoordinator, place: Place) -> None:
+        super().__init__(hass, entry, coordinator)
+        self._place = place
+        self._attr_unique_id = f"{entry.entry_id}_{place.key}_warning_level"
+        self._attr_device_info = place_device_info(hass, entry, place)
+        self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_{slugify(place.name)}_warning_level"
+
+    @property
+    def _warnings(self) -> WarningsData | None:
+        data = self.coordinator.data
+        return data.places.get(self._place.key) if data else None
 
 
 class _RadarBase(_Base[RadarCoordinator]):

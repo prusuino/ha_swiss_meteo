@@ -6,13 +6,16 @@ station). The options (hourly forecast,
 extended values, official warnings, radar, gust threshold) and the stations
 can be changed later in the Configure dialog; Reconfigure (the entry's
 menu) moves the entry to another place with the same two steps as the
-setup, keeping its entities, their ids and history."""
+setup, keeping its entities, their ids and history.
+
+Further places for the official warnings are subentries of an entry: a
+marker on the map or a place search, nothing else (PlaceSubentryFlow)."""
 from __future__ import annotations
 
 import logging
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, ConfigSubentryFlow, OptionsFlow, SubentryFlowResult
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -50,9 +53,11 @@ from .const import (
     DOMAIN,
     HISTORY_KEEP,
     HISTORY_REWRITE,
+    MAX_PLACES,
     POINT_TYPE_MOUNTAIN,
     POINT_TYPE_POSTAL,
     POINT_TYPE_STATION,
+    SUBENTRY_PLACE,
 )
 from .ogd import OgdError, Point, Station, async_fetch_points, async_fetch_precip_stations, async_fetch_stations, nearest
 from .place_names import named_otherwise, plain_query, spellings
@@ -483,6 +488,117 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> SwissMeteoOptionsFlow:
         return SwissMeteoOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+        return {SUBENTRY_PLACE: PlaceSubentryFlow}
+
+
+def place_unique_id(lat: float, lon: float) -> str:
+    """Two places closer than about a hundred metres are the same place."""
+    return f"{lat:.3f},{lon:.3f}"
+
+
+class PlaceSubentryFlow(ConfigSubentryFlow):
+    """A further place the official warnings are told for: where the
+    holiday home stands, where the parents live. A marker on the map, or
+    a place or postal code to search for; the place is then named after
+    the forecast point found (the nearest one for a marker). Nothing but
+    its name and coordinates is kept, and nothing more is read for it
+    than the alerts that cover it."""
+
+    def __init__(self) -> None:
+        self._matches: list[Point] = []
+
+    def _taken(self, unique_id: str) -> bool:
+        """Is there another place of the entry at these coordinates?"""
+        own = self._get_reconfigure_subentry().subentry_id if self.source == "reconfigure" else None
+        return any(
+            sub.unique_id == unique_id and sub.subentry_id != own for sub in self._get_entry().subentries.values()
+        )
+
+    def _finish(self, point: Point, lat: float, lon: float) -> SubentryFlowResult:
+        """Keep the place under the name of the forecast point: with its
+        postal code as the title in the list, without it for the device."""
+        unique_id = place_unique_id(lat, lon)
+        if self._taken(unique_id):
+            return self.async_abort(reason="already_configured")
+        title = _point_title(point)
+        data = {CONF_POINT_NAME: point.name, CONF_POINT_LAT: lat, CONF_POINT_LON: lon}
+        if self.source == "reconfigure":
+            return self.async_update_and_abort(
+                self._get_entry(), self._get_reconfigure_subentry(), title=title, data=data, unique_id=unique_id
+            )
+        return self.async_create_entry(title=title, data=data, unique_id=unique_id)
+
+    async def _async_location_form(
+        self, step_id: str, search_step: str, user_input: dict[str, Any] | None, lat: float, lon: float
+    ) -> SubentryFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            loc = user_input[CONF_LOCATION]
+            lat, lon = float(loc["latitude"]), float(loc["longitude"])
+            search = str(user_input.get(CONF_SEARCH) or "").strip()
+            try:
+                points = await async_fetch_points(async_get_clientsession(self.hass))
+            except OgdError as err:
+                _LOGGER.debug("Point list not readable: %s", err)
+                errors["base"] = "cannot_connect"
+            else:
+                if search:
+                    self._matches = search_points(points, search)
+                    if self._matches:
+                        result: SubentryFlowResult = await getattr(self, f"async_step_{search_step}")()
+                        return result
+                    errors[CONF_SEARCH] = "no_match"
+                else:
+                    around = nearest(points, lat, lon, 1)
+                    if around:
+                        return self._finish(around[0][1], lat, lon)
+                    errors["base"] = "cannot_connect"
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_LOCATION, default={"latitude": lat, "longitude": lon}): selector.LocationSelector(),
+                vol.Optional(CONF_SEARCH, default=""): selector.TextSelector(),
+            }
+        )
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
+
+    async def _async_search_form(self, step_id: str, user_input: dict[str, Any] | None) -> SubentryFlowResult:
+        if user_input is not None:
+            point = next(p for p in self._matches if _point_value(p) == user_input[CONF_POINT])
+            return self._finish(point, point.lat, point.lon)
+        options = [selector.SelectOptionDict(value=_point_value(p), label=_point_label(0.0, p).rsplit(" – ", 1)[0]) for p in self._matches]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_POINT, default=options[0]["value"]): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.LIST)
+                ),
+            }
+        )
+        return self.async_show_form(step_id=step_id, data_schema=schema)
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        entry = self._get_entry()
+        if not entry.options.get(CONF_WARNINGS, entry.data.get(CONF_WARNINGS, True)):
+            return self.async_abort(reason="warnings_off")
+        if sum(1 for sub in entry.subentries.values() if sub.subentry_type == SUBENTRY_PLACE) >= MAX_PLACES:
+            return self.async_abort(reason="too_many_places")
+        return await self._async_location_form("user", "search", user_input, self.hass.config.latitude, self.hass.config.longitude)
+
+    async def async_step_search(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._async_search_form("search", user_input)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Move the place: its two entities and their history stay."""
+        data = self._get_reconfigure_subentry().data
+        return await self._async_location_form(
+            "reconfigure", "reconfigure_search", user_input, float(data[CONF_POINT_LAT]), float(data[CONF_POINT_LON])
+        )
+
+    async def async_step_reconfigure_search(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._async_search_form("reconfigure_search", user_input)
 
 
 class SwissMeteoOptionsFlow(OptionsFlow):
