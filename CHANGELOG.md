@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.0 — 2026-12-09
 
 - **New: warnings for further places.** An entry can now name further places the official warnings are told for — where the holiday home stands, where relatives live, where you work — without setting up a forecast for them. On the entry, choose **Add a place for warnings**, then set the marker or search for a place or postal code. Each place gets a device of its own with the warning level and the *Warning active* sensor; the triggers **Warning issued** and **Warning cleared** and the condition **A warning is in force** take them as well. The place's menu moves or deletes it. See *Warnings for further places* in the README.
 - **Nothing more is read for a place than the alerts that cover it.** The list of warnings is read for the whole country anyway; a place without a warning costs nothing, a warning that covers it about 45 KB once.
