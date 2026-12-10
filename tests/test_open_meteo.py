@@ -31,7 +31,7 @@ from custom_components.swiss_meteo.open_meteo import (
     request_params,
 )
 
-from .conftest import ENTRY_ID, NOW, SUFFIX, find_device, make_entry
+from .conftest import ENTRY_ID, NOW, SUFFIX, find_device, info_field, make_entry
 
 FETCH = "custom_components.swiss_meteo.open_meteo.async_fetch_open_meteo"
 # Local midnight of 8 November in Switzerland (UTC+1): the series starts there.
@@ -310,16 +310,16 @@ async def test_device_link_by_id_or_by_identifier(hass: HomeAssistant, enable_cu
     entry = make_entry(hass)
     with patch("custom_components.swiss_meteo.device.links_by_device_id", return_value=False):
         info = open_meteo_device_info(hass, entry)
-    assert info["via_device"] == (DOMAIN, ENTRY_ID)
-    assert "via_device_id" not in info
+    assert info_field(info, "via_device") == (DOMAIN, ENTRY_ID)
+    assert info_field(info, "via_device_id") is None
     assert find_device(hass, ENTRY_ID) is None
 
     info = open_meteo_device_info(hass, entry)
     main = find_device(hass, ENTRY_ID)
-    assert main is not None and info["via_device_id"] == main.id
-    assert "via_device" not in info
+    assert main is not None and info_field(info, "via_device_id") == main.id
+    assert info_field(info, "via_device") is None
     # every further entity gets the same device, not a second one
-    assert open_meteo_device_info(hass, entry)["via_device_id"] == main.id
+    assert info_field(open_meteo_device_info(hass, entry), "via_device_id") == main.id
     assert len(dr.async_entries_for_config_entry(dr.async_get(hass), ENTRY_ID)) == 1
 
 

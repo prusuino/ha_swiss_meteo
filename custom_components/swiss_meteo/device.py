@@ -1,7 +1,8 @@
 """Device info and entity-id helpers shared by the platforms."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import dataclasses
+from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -50,7 +51,9 @@ def station_choice(entry: ConfigEntry, key: str, name_key: str) -> str:
     return str(source.get(name_key) or source.get(key) or "")
 
 
-def device_info(hass: HomeAssistant, entry: ConfigEntry) -> DeviceInfo:
+def _main_device_fields(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
+    """The fields of the main device, as plain keywords: the entities wrap
+    them in a `DeviceInfo`, the device registry takes them as they are."""
     station = station_choice(entry, CONF_STATION, CONF_STATION_NAME)
     height = entry.data.get(CONF_POINT_HEIGHT)
     model = t("model", hass, station=station) if station else t("model_no_station", hass)
@@ -62,15 +65,27 @@ def device_info(hass: HomeAssistant, entry: ConfigEntry) -> DeviceInfo:
         model = t("model_pollen", hass, station=model, pollen=pollen)
     if isinstance(height, (int, float)):
         model = f"{model} · {height:.0f} m"
-    return DeviceInfo(
-        identifiers={(DOMAIN, entry.entry_id)},
-        sw_version=VERSION,
-        name=t("device_name", hass, place=place_name(entry)),
-        manufacturer=t("manufacturer", hass),
-        model=model,
-        entry_type=DeviceEntryType.SERVICE,
-        configuration_url=CONFIGURATION_URL,
-    )
+    return {
+        "identifiers": {(DOMAIN, entry.entry_id)},
+        "sw_version": VERSION,
+        "name": t("device_name", hass, place=place_name(entry)),
+        "manufacturer": t("manufacturer", hass),
+        "model": model,
+        "entry_type": DeviceEntryType.SERVICE,
+        "configuration_url": CONFIGURATION_URL,
+    }
+
+
+def _info(fields: dict[str, Any]) -> DeviceInfo:
+    """A `DeviceInfo` from plain keywords. Built without reading or writing
+    its keys afterwards: it is a dataclass from Home Assistant 2026.12 on
+    and a typed dict before, and keywords suit both."""
+    build: Any = DeviceInfo
+    return cast(DeviceInfo, build(**fields))
+
+
+def device_info(hass: HomeAssistant, entry: ConfigEntry) -> DeviceInfo:
+    return _info(_main_device_fields(hass, entry))
 
 
 def open_meteo_identifier(entry: ConfigEntry) -> tuple[str, str]:
@@ -98,29 +113,36 @@ def place_device_info(hass: HomeAssistant, entry: ConfigEntry, place: Place) -> 
 def links_by_device_id() -> bool:
     """Current Home Assistant names the parent of a device by its registry
     id (`via_device_id`); older versions only know its identifier
-    (`via_device`), which newer ones report as deprecated."""
-    return "via_device_id" in DeviceInfo.__optional_keys__ | DeviceInfo.__required_keys__
+    (`via_device`), which newer ones report as deprecated. `DeviceInfo` is
+    a dataclass from Home Assistant 2026.12 on and a typed dict before."""
+    if dataclasses.is_dataclass(DeviceInfo):
+        return any(field.name == "via_device_id" for field in dataclasses.fields(DeviceInfo))
+    keys: frozenset[str] = getattr(DeviceInfo, "__optional_keys__", frozenset()) | getattr(
+        DeviceInfo, "__required_keys__", frozenset()
+    )
+    return "via_device_id" in keys
 
 
 def open_meteo_device_info(hass: HomeAssistant, entry: ConfigEntry) -> DeviceInfo:
     """The optional Open-Meteo values get a device of their own, so that
     nobody takes modelled third-party values for MeteoSwiss data."""
-    info = DeviceInfo(
-        identifiers={open_meteo_identifier(entry)},
-        sw_version=VERSION,
-        name=t("device_name_open_meteo", hass, place=place_name(entry)),
-        manufacturer="Open-Meteo",
-        model=t("model_open_meteo", hass),
-        entry_type=DeviceEntryType.SERVICE,
-        configuration_url=OPEN_METEO_URL,
-    )
-    main = (DOMAIN, entry.entry_id)
+    fields: dict[str, Any] = {
+        "identifiers": {open_meteo_identifier(entry)},
+        "sw_version": VERSION,
+        "name": t("device_name_open_meteo", hass, place=place_name(entry)),
+        "manufacturer": "Open-Meteo",
+        "model": t("model_open_meteo", hass),
+        "entry_type": DeviceEntryType.SERVICE,
+        "configuration_url": OPEN_METEO_URL,
+    }
     if links_by_device_id():
         # The id is only known once the main device is registered, and the
         # platforms are set up in no fixed order: registering it here
         # returns the existing device or creates it, as the entities do.
-        device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **device_info(hass, entry))
-        info["via_device_id"] = device.id
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, **_main_device_fields(hass, entry)
+        )
+        fields["via_device_id"] = device.id
     else:
-        info["via_device"] = main  # type: ignore[typeddict-unknown-key]  # the key of older Home Assistant
-    return info
+        fields["via_device"] = (DOMAIN, entry.entry_id)  # the key of older Home Assistant
+    return _info(fields)

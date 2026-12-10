@@ -22,7 +22,7 @@ from custom_components.swiss_meteo.ogd import OgdError
 from custom_components.swiss_meteo.pollen import pollen_now_url
 from custom_components.swiss_meteo.radar import frame_url
 
-from .conftest import ENTRY_ID, RUN, make_entry
+from .conftest import ENTRY_ID, RUN, info_field, make_entry
 from .fakes import FakeResponse
 from .feeds import entity, setup_everything
 from .test_radar import T
@@ -141,29 +141,29 @@ async def test_card_is_checked_for_a_new_version_on_every_load(hass: HomeAssista
 
 
 async def test_device_model(hass: HomeAssistant) -> None:
-    model = device_info(hass, make_entry(hass, {"station": "SMA", "pollen_station": "PZH"}))["model"]
+    model = info_field(device_info(hass, make_entry(hass, {"station": "SMA", "pollen_station": "PZH"})), "model")
     assert "SMA" in model and "pollen PZH" in model
     assert model.endswith("· 408 m")
 
-    named = device_info(
+    named = info_field(device_info(
         hass, make_entry(hass, {"station": "SMA", "station_name": "Zürich / Fluntern", "pollen_station": "PZH", "pollen_station_name": "Zürich"})
-    )["model"]
+    ), "model")
     assert "Zürich / Fluntern" in named and "pollen Zürich" in named
 
-    without_height = device_info(hass, make_entry(hass, {"point_height": None}))["model"]
+    without_height = info_field(device_info(hass, make_entry(hass, {"point_height": None})), "model")
     assert " m" not in without_height and "pollen" not in without_height
 
 
 async def test_device_model_with_a_precipitation_station(hass: HomeAssistant) -> None:
     both = {"station": "SMA", "precip_station": "WAG", "precip_station_name": "Waldegg", "pollen_station": "PZH"}
-    model = device_info(hass, make_entry(hass, both))["model"]
+    model = info_field(device_info(hass, make_entry(hass, both)), "model")
     assert "SMA" in model and "precipitation Waldegg, pollen PZH" in model
 
-    alone = device_info(hass, make_entry(hass, {"precip_station": "WAG"}))["model"]
+    alone = info_field(device_info(hass, make_entry(hass, {"precip_station": "WAG"})), "model")
     assert "precipitation WAG" in alone and "SMA" not in alone
 
     # switched off in the Configure dialog: the options count
-    off = device_info(hass, make_entry(hass, both, {"precip_station": "", "precip_station_name": ""}))["model"]
+    off = info_field(device_info(hass, make_entry(hass, both, {"precip_station": "", "precip_station_name": ""})), "model")
     assert "precipitation" not in off
 
 

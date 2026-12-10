@@ -150,3 +150,11 @@ def setup_integration(
         return entry
 
     return _setup
+
+
+def info_field(info: object, key: str) -> object:
+    """One field of a `DeviceInfo`, None when it is not set: a dataclass
+    from Home Assistant 2026.12 on, a typed dict before."""
+    if isinstance(info, dict):
+        return info.get(key)
+    return getattr(info, key, None)
