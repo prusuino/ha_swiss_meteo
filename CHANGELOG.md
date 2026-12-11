@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.1 — 2026-12-11
 
 - **No more deprecation warnings about the device info on Home Assistant 2026.12.** With the optional Open-Meteo values switched on, the log named three places in the integration that handled the device info the way Home Assistant no longer wants it from 2027.12 on. The device info is now built in one go, for current and for older Home Assistant alike. Nothing changes for the devices and entities.
 
