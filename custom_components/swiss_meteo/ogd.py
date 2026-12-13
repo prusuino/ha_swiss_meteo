@@ -263,6 +263,10 @@ def precip_now_url(abbr: str) -> str:
 
 
 SUNSHINE_COLUMN = "sre000z0"  # sunshine duration of the last ten minutes
+TEMPERATURE_COLUMN = "tre200s0"  # air temperature 2 m above ground
+GUST_COLUMN = "fu3010z1"  # gust peak of the last ten minutes
+# What the figures of the day are kept from: these values of every row.
+DAY_COLUMNS = (TEMPERATURE_COLUMN, PRECIP_COLUMN, SUNSHINE_COLUMN, GUST_COLUMN)
 
 
 @dataclass
@@ -281,6 +285,9 @@ class StationReading:
     # the sunshine of the hour up to the newest row (minutes); None when the
     # station measures none
     sun_1h: float | None = None
+    # every row of the file by its time, with the values the figures of the
+    # day are kept from (DAY_COLUMNS, as far as the station has them)
+    rows: dict[datetime, dict[str, float | None]] = field(default_factory=dict)
 
 
 def _parse_station_timestamp(value: str) -> datetime:
@@ -306,6 +313,20 @@ def _recent(rows: list[dict[str, str]], newest: datetime, column: str, hours: in
     return round(sum(amounts), 1) if amounts else None
 
 
+def _day_rows(rows: list[dict[str, str]]) -> dict[datetime, dict[str, float | None]]:
+    """The rows of the file by their time, reduced to the values the
+    figures of the day are kept from. A row without a readable time is
+    left out."""
+    out: dict[datetime, dict[str, float | None]] = {}
+    for row in rows:
+        try:
+            when = _parse_station_timestamp(row.get("reference_timestamp") or "")
+        except ValueError:
+            continue
+        out[when] = {column: _float(row[column]) for column in DAY_COLUMNS if column in row}
+    return out
+
+
 async def _async_fetch_reading(session: aiohttp.ClientSession, abbr: str, url: str) -> StationReading:
     rows = _parse_csv(await _fetch(session, url))
     if not rows:
@@ -319,7 +340,9 @@ async def _async_fetch_reading(session: aiohttp.ClientSession, abbr: str, url: s
     wanted = (ts - timedelta(hours=3)).strftime("%d.%m.%Y %H:%M")
     before = next((r for r in rows if (r.get("reference_timestamp") or "").strip() == wanted), None)
     earlier = {k: _float(v) for k, v in before.items() if k not in ("station_abbr", "reference_timestamp")} if before else None
-    return StationReading(abbr=abbr, timestamp=ts, values=values, earlier=earlier, rain_3h=_recent(rows, ts, PRECIP_COLUMN, 3), sun_1h=_recent(rows, ts, SUNSHINE_COLUMN, 1))
+    return StationReading(
+        abbr=abbr, timestamp=ts, values=values, earlier=earlier, rain_3h=_recent(rows, ts, PRECIP_COLUMN, 3), sun_1h=_recent(rows, ts, SUNSHINE_COLUMN, 1), rows=_day_rows(rows)
+    )
 
 
 async def async_fetch_station_reading(session: aiohttp.ClientSession, abbr: str) -> StationReading:

@@ -179,25 +179,49 @@
   "triggers": {
     "rain_expected": {
       "name": "Regen erwartet",
-      "description": "Löst aus, wenn für eine der nächsten sechs Stunden Regen prognostiziert ist (mindestens 0.1 mm in einer Stunde).",
+      "description": "Löst aus, wenn für eine der nächsten sechs Stunden Regen prognostiziert ist (mindestens 0.1 mm in einer Stunde). Mit eingegebenem Zeitfenster, Menge oder Regenwahrscheinlichkeit: wenn eine Stunde, die sie erfüllt, in die Prognose für dieses Fenster kommt und vorher keine darin war.",
       "fields": {
         "behavior": {
           "name": "Auslösen wenn"
         },
         "for": {
           "name": "Für mindestens"
+        },
+        "within_hours": {
+          "name": "In den nächsten Stunden",
+          "description": "Wie viele Stunden vorausgeschaut wird, 1 bis 48. Nichts eingegeben: sechs Stunden."
+        },
+        "min_amount": {
+          "name": "Mindestens so viel in einer Stunde",
+          "description": "Nur eine Stunde mit mindestens so viel Niederschlag zählt. Nichts eingegeben: 0.1 mm."
+        },
+        "min_probability": {
+          "name": "Mindestens diese Regenwahrscheinlichkeit",
+          "description": "Nur eine Stunde mit mindestens dieser Regenwahrscheinlichkeit zählt. Nichts gewählt: jede Wahrscheinlichkeit. Eine Stunde, für die die Prognose keine Wahrscheinlichkeit nennt, wird allein nach ihrer Menge beurteilt."
         }
       }
     },
     "rain_cleared": {
       "name": "Kein Regen mehr erwartet",
-      "description": "Löst aus, wenn für die nächsten sechs Stunden kein Regen mehr prognostiziert ist.",
+      "description": "Löst aus, wenn für die nächsten sechs Stunden kein Regen mehr prognostiziert ist. Mit eingegebenem Zeitfenster, Menge oder Regenwahrscheinlichkeit: wenn keine Stunde dieses Fensters sie mehr erfüllt.",
       "fields": {
         "behavior": {
           "name": "Auslösen wenn"
         },
         "for": {
           "name": "Für mindestens"
+        },
+        "within_hours": {
+          "name": "In den nächsten Stunden",
+          "description": "Wie viele Stunden vorausgeschaut wird, 1 bis 48. Nichts eingegeben: sechs Stunden."
+        },
+        "min_amount": {
+          "name": "Mindestens so viel in einer Stunde",
+          "description": "Nur eine Stunde mit mindestens so viel Niederschlag zählt. Nichts eingegeben: 0.1 mm."
+        },
+        "min_probability": {
+          "name": "Mindestens diese Regenwahrscheinlichkeit",
+          "description": "Nur eine Stunde mit mindestens dieser Regenwahrscheinlichkeit zählt. Nichts gewählt: jede Wahrscheinlichkeit. Eine Stunde, für die die Prognose keine Wahrscheinlichkeit nennt, wird allein nach ihrer Menge beurteilt."
         }
       }
     },
@@ -227,25 +251,41 @@
     },
     "warning_issued": {
       "name": "Warnung ausgegeben",
-      "description": "Löst aus, wenn eine amtliche Warnung (MeteoSchweiz via MeteoAlarm) für den Prognosepunkt in Kraft tritt.",
+      "description": "Löst aus, wenn eine amtliche Warnung (MeteoSchweiz via MeteoAlarm) für den Prognosepunkt oder einen weiteren Ort in Kraft tritt. Mit gewählter Art oder Stufe: wenn eine solche Warnung in Kraft tritt und vorher keine solche in Kraft war.",
       "fields": {
         "behavior": {
           "name": "Auslösen wenn"
         },
         "for": {
           "name": "Für mindestens"
+        },
+        "warning_type": {
+          "name": "Art der Warnung",
+          "description": "Nur Warnungen dieser Arten zählen. Nichts gewählt: jede Art."
+        },
+        "minimum_level": {
+          "name": "Ab Stufe",
+          "description": "Nur Warnungen dieser Stufe oder höher zählen. Nichts gewählt: jede Stufe."
         }
       }
     },
     "warning_cleared": {
       "name": "Warnung aufgehoben",
-      "description": "Löst aus, wenn für den Prognosepunkt keine amtliche Warnung mehr in Kraft ist.",
+      "description": "Löst aus, wenn für den Prognosepunkt oder einen weiteren Ort keine amtliche Warnung mehr in Kraft ist. Mit gewählter Art oder Stufe: wenn keine solche Warnung mehr in Kraft ist.",
       "fields": {
         "behavior": {
           "name": "Auslösen wenn"
         },
         "for": {
           "name": "Für mindestens"
+        },
+        "warning_type": {
+          "name": "Art der Warnung",
+          "description": "Nur Warnungen dieser Arten zählen. Nichts gewählt: jede Art."
+        },
+        "minimum_level": {
+          "name": "Ab Stufe",
+          "description": "Nur Warnungen dieser Stufe oder höher zählen. Nichts gewählt: jede Stufe."
         }
       }
     },
@@ -337,25 +377,49 @@
   "conditions": {
     "is_rain_expected": {
       "name": "Regen wird erwartet",
-      "description": "Prüft, ob für eine der nächsten sechs Stunden Regen prognostiziert ist.",
+      "description": "Prüft, ob für eine der nächsten sechs Stunden Regen prognostiziert ist. Mit eingegebenem Zeitfenster, Menge oder Regenwahrscheinlichkeit: ob eine Stunde dieses Fensters sie erfüllt.",
       "fields": {
         "behavior": {
           "name": "Bedingung erfüllt wenn"
         },
         "for": {
           "name": "Für mindestens"
+        },
+        "within_hours": {
+          "name": "In den nächsten Stunden",
+          "description": "Wie viele Stunden vorausgeschaut wird, 1 bis 48. Nichts eingegeben: sechs Stunden."
+        },
+        "min_amount": {
+          "name": "Mindestens so viel in einer Stunde",
+          "description": "Nur eine Stunde mit mindestens so viel Niederschlag zählt. Nichts eingegeben: 0.1 mm."
+        },
+        "min_probability": {
+          "name": "Mindestens diese Regenwahrscheinlichkeit",
+          "description": "Nur eine Stunde mit mindestens dieser Regenwahrscheinlichkeit zählt. Nichts gewählt: jede Wahrscheinlichkeit. Eine Stunde, für die die Prognose keine Wahrscheinlichkeit nennt, wird allein nach ihrer Menge beurteilt."
         }
       }
     },
     "is_dry": {
       "name": "Kein Regen wird erwartet",
-      "description": "Prüft, ob für die nächsten sechs Stunden kein Regen prognostiziert ist.",
+      "description": "Prüft, ob für die nächsten sechs Stunden kein Regen prognostiziert ist. Mit eingegebenem Zeitfenster, Menge oder Regenwahrscheinlichkeit: ob keine Stunde dieses Fensters sie erfüllt.",
       "fields": {
         "behavior": {
           "name": "Bedingung erfüllt wenn"
         },
         "for": {
           "name": "Für mindestens"
+        },
+        "within_hours": {
+          "name": "In den nächsten Stunden",
+          "description": "Wie viele Stunden vorausgeschaut wird, 1 bis 48. Nichts eingegeben: sechs Stunden."
+        },
+        "min_amount": {
+          "name": "Mindestens so viel in einer Stunde",
+          "description": "Nur eine Stunde mit mindestens so viel Niederschlag zählt. Nichts eingegeben: 0.1 mm."
+        },
+        "min_probability": {
+          "name": "Mindestens diese Regenwahrscheinlichkeit",
+          "description": "Nur eine Stunde mit mindestens dieser Regenwahrscheinlichkeit zählt. Nichts gewählt: jede Wahrscheinlichkeit. Eine Stunde, für die die Prognose keine Wahrscheinlichkeit nennt, wird allein nach ihrer Menge beurteilt."
         }
       }
     },
@@ -373,13 +437,21 @@
     },
     "is_warning_active": {
       "name": "Eine Warnung ist in Kraft",
-      "description": "Trifft zu, solange eine amtliche Warnung (MeteoSchweiz via MeteoAlarm) für den Prognosepunkt in Kraft ist.",
+      "description": "Trifft zu, solange eine amtliche Warnung (MeteoSchweiz via MeteoAlarm) für den Prognosepunkt oder einen weiteren Ort in Kraft ist. Mit gewählter Art oder Stufe: solange eine solche Warnung in Kraft ist.",
       "fields": {
         "behavior": {
           "name": "Bedingung erfüllt wenn"
         },
         "for": {
           "name": "Für mindestens"
+        },
+        "warning_type": {
+          "name": "Art der Warnung",
+          "description": "Nur Warnungen dieser Arten zählen. Nichts gewählt: jede Art."
+        },
+        "minimum_level": {
+          "name": "Ab Stufe",
+          "description": "Nur Warnungen dieser Stufe oder höher zählen. Nichts gewählt: jede Stufe."
         }
       }
     },
@@ -560,6 +632,32 @@
         "sunny": "Sonnig",
         "calm": "Windarm"
       }
+    },
+    "warning_type": {
+      "options": {
+        "wind": "Wind",
+        "snow_ice": "Schnee und Eis",
+        "thunderstorm": "Gewitter",
+        "fog": "Nebel",
+        "high_temperature": "Hohe Temperatur",
+        "low_temperature": "Tiefe Temperatur",
+        "coastal_event": "Küstenereignis",
+        "forest_fire": "Waldbrand",
+        "avalanches": "Lawinen",
+        "rain": "Regen",
+        "flooding": "Hochwasser",
+        "rain_flood": "Regen und Hochwasser",
+        "marine": "Gefahr auf See",
+        "drought": "Trockenheit",
+        "other": "Andere"
+      }
+    },
+    "warning_level": {
+      "options": {
+        "yellow": "Gelb",
+        "orange": "Orange",
+        "red": "Rot"
+      }
     }
   },
   "exceptions": {
@@ -710,8 +808,26 @@
       "tomorrow_precipitation": {
         "name": "Morgen Niederschlag"
       },
+      "measured_max_today": {
+        "name": "Heute gemessene Höchsttemperatur"
+      },
+      "measured_min_today": {
+        "name": "Heute gemessene Tiefsttemperatur"
+      },
+      "measured_precipitation_today": {
+        "name": "Heute gemessener Niederschlag"
+      },
+      "measured_sunshine_today": {
+        "name": "Heute gemessener Sonnenschein"
+      },
+      "measured_max_gust_today": {
+        "name": "Heute gemessene stärkste Böe"
+      },
       "zero_degree_level": {
         "name": "Nullgradgrenze"
+      },
+      "zero_degree_level_min_48h": {
+        "name": "Tiefste Nullgradgrenze nächste 48 h"
       },
       "forecast_run": {
         "name": "Prognoselauf"
@@ -790,6 +906,28 @@
           "yellow": "Gelb",
           "orange": "Orange",
           "red": "Rot"
+        },
+        "state_attributes": {
+          "type": {
+            "name": "Art der höchsten Warnung",
+            "state": {
+              "wind": "Wind",
+              "snow_ice": "Schnee und Eis",
+              "thunderstorm": "Gewitter",
+              "fog": "Nebel",
+              "high_temperature": "Hohe Temperatur",
+              "low_temperature": "Tiefe Temperatur",
+              "coastal_event": "Küstenereignis",
+              "forest_fire": "Waldbrand",
+              "avalanches": "Lawinen",
+              "rain": "Regen",
+              "flooding": "Hochwasser",
+              "rain_flood": "Regen und Hochwasser",
+              "marine": "Gefahr auf See",
+              "drought": "Trockenheit",
+              "other": "Andere"
+            }
+          }
         }
       },
       "radar_rain_rate": {

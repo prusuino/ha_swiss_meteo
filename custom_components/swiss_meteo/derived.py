@@ -12,7 +12,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from .coordinator import ForecastSnapshot, Series
-from .forecast import daily_values, day_from_hourly, hour_floor
+from .forecast import daily_values, day_from_hourly, hour_floor, value_at
 
 # Heating degree days after SIA 381/3 (the Swiss standard): a day counts
 # when its mean is below 12 °C, and contributes 20 °C minus the mean.
@@ -20,6 +20,16 @@ HDD_THRESHOLD = 12.0
 HDD_BASE = 20.0
 
 RAIN_THRESHOLD_MM = 0.1
+# "Rain expected" looks this many hours ahead.
+RAIN_WINDOW_HOURS = 6
+# The rain triggers and conditions can be asked for a window of their own,
+# up to this many hours. The rain sensor tells them the hours as an
+# attribute: [amount in mm, chance of rain in %] for the running hour and
+# each hour after it.
+RAIN_HOURS_AHEAD = 48
+ATTR_RAIN_HOURS = "hours_ahead"
+# The hourly series of the zero-degree level, one of the extended values.
+ZERO_DEGREE_LEVEL = "zprfr0hs"
 # "Tonight" ends at this local hour of the next morning.
 NIGHT_END_HOUR = 9
 
@@ -77,6 +87,23 @@ def next_rain(snap: ForecastSnapshot, threshold: float = RAIN_THRESHOLD_MM) -> t
         if ts >= start and v is not None and v >= threshold:
             return ts, v
     return None
+
+
+def rain_hours(snap: ForecastSnapshot, hours: int = RAIN_HOURS_AHEAD) -> list[list[float | None]]:
+    """[amount in mm, chance of rain in %] for the running hour and each of
+    the coming `hours` hours, as far as the run reaches. The chance is the
+    one the weather entity shows for the hour; None where the run has none."""
+    amounts = dict(snap.hourly.get("rre150h0") or [])
+    chances = snap.hourly.get("rp0003i0")
+    start = hour_floor(dt_util.utcnow())
+    out: list[list[float | None]] = []
+    for offset in range(hours + 1):
+        hour = start + timedelta(hours=offset)
+        chance = value_at(chances, hour) if hour in amounts else None
+        out.append([amounts.get(hour), None if chance is None else round(chance)])
+    while out and out[-1] == [None, None]:
+        out.pop()
+    return out
 
 
 def night_minimum(snap: ForecastSnapshot) -> tuple[datetime, float] | None:
@@ -222,6 +249,19 @@ def strongest_gust_ahead(snap: ForecastSnapshot, hours: int) -> tuple[datetime, 
     best: tuple[datetime, float] | None = None
     for ts, v in (snap.hourly or snap.companions).get("fu3010h1") or []:
         if v is not None and start <= ts < end and (best is None or v > best[1]):
+            best = (ts, v)
+    return best
+
+
+def lowest_zero_degree_level(snap: ForecastSnapshot, hours: int) -> tuple[datetime, float] | None:
+    """The lowest zero-degree level (m above sea level) of the coming
+    `hours` hours: (hour start, metres), the earliest of equals. None
+    without the extended hourly values."""
+    start = hour_floor(dt_util.utcnow())
+    end = start + timedelta(hours=hours)
+    best: tuple[datetime, float] | None = None
+    for ts, v in snap.hourly.get(ZERO_DEGREE_LEVEL) or []:
+        if v is not None and start <= ts < end and (best is None or v < best[1]):
             best = (ts, v)
     return best
 

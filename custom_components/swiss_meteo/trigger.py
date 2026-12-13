@@ -1,6 +1,8 @@
 """Triggers for Swiss Meteo in the automation editor: rain expected, dry
-again, frost tonight, new forecast run, official warning issued or cleared,
-fog formed or cleared. Each targets the integration's own
+again (within the sensor's six hours, or within the hours, from the amount
+and from the chance of rain named in the options), frost tonight, new
+forecast run, official warning issued or cleared (of any kind, or of the
+types and from the level named in the options), fog formed or cleared. Each targets the integration's own
 entities; a target that expands to other entities (an area, say) is
 narrowed to the ones this integration created.
 
@@ -9,7 +11,7 @@ version the module still imports, but offers no triggers.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from homeassistant.components.binary_sensor import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
@@ -21,6 +23,8 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
+from .rain_filter import RainFilter, with_rain_options
+from .warning_filter import WarningFilter, with_warning_options
 
 if TYPE_CHECKING:
     from homeassistant.helpers.trigger import NotTriggeredReasonReporter, TriggerConfig
@@ -70,7 +74,8 @@ else:
         announces something (`_fire_without_history`) fires, the others
         stay quiet. The core asks is_valid_state for every state with a
         value and only then is_valid_transition, so the states are
-        remembered there.
+        remembered there - as the value the trigger tracks, which for the
+        warning triggers can be told by the attributes.
         """
 
         _excluded_from_states: ClassVar[frozenset[str]] = frozenset()
@@ -88,12 +93,12 @@ else:
             for entity_id in kept:
                 state = self._hass.states.get(entity_id)
                 if entity_id not in self._last_state and state is not None and state.state not in _GAP:
-                    self._last_state[entity_id] = state.state
+                    self._last_state[entity_id] = self._get_tracked_value(state)
             return kept
 
         def is_valid_state(self, state: State, report_not_triggered: NotTriggeredReasonReporter) -> bool:
             self._previous_state[state.entity_id] = self._last_state.get(state.entity_id)
-            self._last_state[state.entity_id] = state.state
+            self._last_state[state.entity_id] = self._get_tracked_value(state)
             return super().is_valid_state(state, report_not_triggered)
 
         def is_valid_transition(self, from_state: State, to_state: State) -> bool:
@@ -104,24 +109,50 @@ else:
                 return self._fire_without_history
             return before not in self._to_states
 
-    class _RainExpected(_AcrossGaps):
-        """Rain expected within the next hours: the rain sensor turns on."""
+    class _RainTrigger(_AcrossGaps):
+        """Common part of the two triggers on the forecast's rain.
+
+        Without options they follow the rain sensor: on or off, six hours
+        ahead. With a window, an amount or a chance of rain named, "on"
+        means that the hours the sensor tells as an attribute hold one that
+        counts. The attribute moves on with every hour and every forecast
+        run, so the trigger judges again each time, whatever the sensor's
+        own state does. A state that tells no hours is no judgement: it
+        counts like a gap.
+        """
 
         _domain_specs = RAIN_SPECS
+        _schema = with_rain_options(EntityTargetStateTriggerBase._schema)
+        _wanted = RainFilter()
+
+        def __init__(self, hass: HomeAssistant, config: TriggerConfig) -> None:
+            super().__init__(hass, config)
+            self._wanted = RainFilter.from_options(self._options)
+
+        def entity_filter(self, entities: set[str]) -> set[str]:
+            return _own_entities(self._hass, super().entity_filter(entities), "_rain_expected")
+
+        def _get_tracked_value(self, state: State) -> Any:
+            if not self._wanted:
+                return super()._get_tracked_value(state)
+            expected = self._wanted.expected(state)
+            return None if expected is None else STATE_ON if expected else STATE_OFF
+
+        def is_valid_transition(self, from_state: State, to_state: State) -> bool:
+            if self._wanted and from_state.state not in _GAP and self._get_tracked_value(from_state) is None:
+                return self._fire_without_history
+            return super().is_valid_transition(from_state, to_state)
+
+    class _RainExpected(_RainTrigger):
+        """Rain expected within the next hours: the rain sensor turns on."""
+
         _to_states = {STATE_ON}
         _fire_without_history = True
 
-        def entity_filter(self, entities: set[str]) -> set[str]:
-            return _own_entities(self._hass, super().entity_filter(entities), "_rain_expected")
-
-    class _RainCleared(_AcrossGaps):
+    class _RainCleared(_RainTrigger):
         """No rain expected any more: the rain sensor turns off."""
 
-        _domain_specs = RAIN_SPECS
         _to_states = {STATE_OFF}
-
-        def entity_filter(self, entities: set[str]) -> set[str]:
-            return _own_entities(self._hass, super().entity_filter(entities), "_rain_expected")
 
     class _RainStarting(_AcrossGaps):
         """Radar: rain is about to reach the point (within 30 minutes) or has started."""
@@ -162,24 +193,42 @@ else:
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities))
 
-    class _WarningIssued(_AcrossGaps):
-        """An official warning comes into force: the warning sensor turns on."""
+    class _WarningTrigger(_AcrossGaps):
+        """Common part of the two warning triggers.
+
+        Without options they follow the warning sensor: on or off. With a
+        type or a lowest level named, "on" means that a warning of that
+        kind is in force. That is told by an attribute of the sensor, so a
+        severe wind warning that joins a rain warning already in force is
+        seen although the sensor stays on, and so is its end.
+        """
 
         _domain_specs = WARN_SPECS
+        _schema = with_warning_options(EntityTargetStateTriggerBase._schema)
+        _wanted = WarningFilter()
+
+        def __init__(self, hass: HomeAssistant, config: TriggerConfig) -> None:
+            super().__init__(hass, config)
+            self._wanted = WarningFilter.from_options(self._options)
+
+        def entity_filter(self, entities: set[str]) -> set[str]:
+            return _own_entities(self._hass, super().entity_filter(entities), "_warning_active")
+
+        def _get_tracked_value(self, state: State) -> Any:
+            if not self._wanted:
+                return super()._get_tracked_value(state)
+            return STATE_ON if self._wanted.passes(state) else STATE_OFF
+
+    class _WarningIssued(_WarningTrigger):
+        """An official warning comes into force: the warning sensor turns on."""
+
         _to_states = {STATE_ON}
         _fire_without_history = True
 
-        def entity_filter(self, entities: set[str]) -> set[str]:
-            return _own_entities(self._hass, super().entity_filter(entities), "_warning_active")
-
-    class _WarningCleared(_AcrossGaps):
+    class _WarningCleared(_WarningTrigger):
         """No official warning in force any more."""
 
-        _domain_specs = WARN_SPECS
         _to_states = {STATE_OFF}
-
-        def entity_filter(self, entities: set[str]) -> set[str]:
-            return _own_entities(self._hass, super().entity_filter(entities), "_warning_active")
 
     class _StrongWindExpected(_AcrossGaps):
         """Gusts above the threshold are forecast for the next hours."""

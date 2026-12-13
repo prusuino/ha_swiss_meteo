@@ -7,6 +7,7 @@ from datetime import timedelta
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
+from custom_components.swiss_meteo.const import DAILY_PARAMS, EXTENDED_PARAMS, HOURLY_PARAMS
 from custom_components.swiss_meteo.coordinator import ForecastCoordinator, PrecipCoordinator, StationCoordinator
 from custom_components.swiss_meteo.meteoalarm import WarningsCoordinator
 from custom_components.swiss_meteo.open_meteo import OpenMeteoCoordinator
@@ -203,6 +204,86 @@ async def test_daily_files_alone(hass: HomeAssistant, setup_integration) -> None
     assert attributes(hass, "forecast_run")["parameters_hourly"] == []
 
 
+def zero_degree_levels(levels: dict[int, float | None], default: float | None = 2000.0) -> dict[str, dict[int, float | None]]:
+    """The zero-degree level of every hour of the run, `default` metres
+    except at the hours given."""
+    return {"zprfr0hs": {hour: levels.get(hour, default) for hour in range(72)}}
+
+
+async def test_zero_degree_level(hass: HomeAssistant, setup_integration, fake_forecast, all_entities_enabled) -> None:
+    # hour 1 is the running hour; hour 0 has passed, hour 60 lies beyond the 48 hours
+    fake_forecast[1].side_effect = forecast_with(zero_degree_levels({0: 300.0, 1: 1850.0, 30: 900.0, 31: 900.0, 60: 400.0}))
+    await setup_integration(extended=True)
+    assert state(hass, "zero_degree_level") == "1850.0"
+    now = attributes(hass, "zero_degree_level")
+    assert (now["unit_of_measurement"], now["device_class"], now["state_class"]) == ("m", "distance", "measurement")
+    assert "at" not in now
+    assert state(hass, "zero_degree_level_min_48h") == "900.0"
+    lowest = attributes(hass, "zero_degree_level_min_48h")
+    # the first of two equal hours, in local time
+    assert lowest["at"] == "2026-11-09T16:00:00+01:00"
+    assert lowest["hours"] == 48
+    assert (lowest["unit_of_measurement"], lowest["device_class"], lowest["state_class"]) == ("m", "distance", "measurement")
+
+
+async def test_zero_degree_level_follows_the_clock(hass: HomeAssistant, setup_integration, fake_forecast, all_entities_enabled, freezer) -> None:
+    fake_forecast[1].side_effect = forecast_with(zero_degree_levels({1: 1850.0, 2: 1700.0, 10: 1200.0, 49: 600.0}))
+    entry = await setup_integration(extended=True)
+    assert state(hass, "zero_degree_level") == "1850.0"
+    assert state(hass, "zero_degree_level_min_48h") == "1200.0"
+    # an hour later, with the same run: the next value, and hour 49 has come into reach
+    freezer.move_to(NOW + timedelta(hours=1))
+    entry.runtime_data.forecast.async_update_listeners()
+    await hass.async_block_till_done()
+    assert state(hass, "zero_degree_level") == "1700.0"
+    assert state(hass, "zero_degree_level_min_48h") == "600.0"
+    assert attributes(hass, "zero_degree_level_min_48h")["at"] == "2026-11-10T11:00:00+01:00"
+
+
+async def test_zero_degree_level_is_off_by_default(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    await setup_integration(extended=True)
+    registry = er.async_get(hass)
+    for key in ("zero_degree_level", "zero_degree_level_min_48h"):
+        assert hass.states.get(entity("sensor", key)) is None, key
+        assert registry.async_get(entity("sensor", key)).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    # nothing is read for them: the series comes with the extended hourly values
+    assert [call.args[3] for call in fake_forecast[1].call_args_list] == [DAILY_PARAMS, HOURLY_PARAMS + EXTENDED_PARAMS]
+
+
+async def test_no_zero_degree_level_without_the_extended_values(hass: HomeAssistant, setup_integration, fake_forecast, all_entities_enabled) -> None:
+    await setup_integration()
+    registry = er.async_get(hass)
+    for key in ("zero_degree_level", "zero_degree_level_min_48h"):
+        assert hass.states.get(entity("sensor", key)) is None, key
+        assert registry.async_get(entity("sensor", key)) is None, key
+    assert state(hass, "max_gust_next_24h") == "20.0"
+    # and the series is not read for their sake
+    assert [call.args[3] for call in fake_forecast[1].call_args_list] == [DAILY_PARAMS, HOURLY_PARAMS]
+
+
+async def test_no_zero_degree_level_without_the_hourly_forecast(hass: HomeAssistant, setup_integration, all_entities_enabled) -> None:
+    # the extended values belong to the hourly forecast: without it they are not read
+    await setup_integration(hourly=False, extended=True)
+    registry = er.async_get(hass)
+    for key in ("zero_degree_level", "zero_degree_level_min_48h"):
+        assert registry.async_get(entity("sensor", key)) is None, key
+
+
+async def test_zero_degree_level_without_values(hass: HomeAssistant, setup_integration, fake_forecast, all_entities_enabled) -> None:
+    fake_forecast[1].side_effect = forecast_with(zero_degree_levels({}, default=None))
+    entry = await setup_integration(extended=True)
+    assert state(hass, "zero_degree_level") == "unknown"
+    assert state(hass, "zero_degree_level_min_48h") == "unknown"
+    assert attributes(hass, "zero_degree_level_min_48h")["at"] is None
+    # a run in which the file was missing
+    forecast = entry.runtime_data.forecast
+    del forecast.data.hourly["zprfr0hs"]
+    forecast.async_update_listeners()
+    await hass.async_block_till_done()
+    assert state(hass, "zero_degree_level") == "unknown"
+    assert state(hass, "zero_degree_level_min_48h") == "unknown"
+
+
 async def test_forecast_run_and_traffic(hass: HomeAssistant, setup_integration) -> None:
     await setup_everything(hass, setup_integration)
     assert state(hass, "forecast_run") == RUN.isoformat()
@@ -257,6 +338,7 @@ async def test_warning_level(hass: HomeAssistant, setup_integration) -> None:
     level = attributes(hass, "warning_level")
     assert level["options"] == ["none", "yellow", "orange", "red"]
     assert (level["count"], level["upcoming"], level["highest_upcoming"]) == (1, 1, "red")
+    assert level["type"] == "wind"  # of the warning in force, not of the red one announced
     assert level["next_onset"] == "2026-11-08T18:00:00+00:00"
     assert level["feed_alerts"] == 2
     assert level["fetched"] == NOW.isoformat()
@@ -271,6 +353,7 @@ async def test_no_warning(hass: HomeAssistant, setup_integration) -> None:
     assert state(hass, "warning_level") == "none"
     level = attributes(hass, "warning_level")
     assert (level["count"], level["upcoming"], level["highest_upcoming"], level["next_onset"]) == (0, 0, "none", None)
+    assert level["type"] is None
     assert level["warnings"] == []
 
 

@@ -135,6 +135,7 @@ async def test_warning_in_force(hass: HomeAssistant, setup_integration) -> None:
     assert state(hass, "warning_active") == "on"
     warning = attributes(hass, "warning_active")
     assert (warning["level"], warning["count"], warning["upcoming"]) == ("yellow", 1, 1)
+    assert warning["active_types"] == {"wind": "yellow"}  # the red rain warning is only announced
     assert [item["level"] for item in warning["warnings"]] == ["yellow", "red"]
     # the short form leaves the long texts to the level sensor
     assert "description" not in warning["warnings"][0]
@@ -145,6 +146,7 @@ async def test_no_warning(hass: HomeAssistant, setup_integration) -> None:
     assert state(hass, "warning_active") == "off"
     warning = attributes(hass, "warning_active")
     assert (warning["level"], warning["count"], warning["upcoming"], warning["warnings"]) == ("none", 0, 0, [])
+    assert warning["active_types"] == {}
 
 
 # --- radar -------------------------------------------------------------------

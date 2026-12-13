@@ -56,6 +56,7 @@ from .ogd import (
 if TYPE_CHECKING:
     from .fog import FogCoordinator
     from .local import LocalCoordinator
+    from .measured import MeasuredToday
     from .watch import WatchManager
     from .open_meteo import OpenMeteoCoordinator
     from .pollen import PollenCoordinator
@@ -431,3 +432,4 @@ class EntryData:
     fog: FogCoordinator | None = None
     local: LocalCoordinator | None = None
     watches: WatchManager | None = None
+    measured: MeasuredToday | None = None

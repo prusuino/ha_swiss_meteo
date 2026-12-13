@@ -106,6 +106,21 @@
       "tomorrow_precipitation": {
         "default": "mdi:weather-rainy"
       },
+      "measured_max_today": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "measured_min_today": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "measured_precipitation_today": {
+        "default": "mdi:weather-pouring"
+      },
+      "measured_sunshine_today": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "measured_max_gust_today": {
+        "default": "mdi:weather-windy"
+      },
       "pollen_birch": {
         "default": "mdi:flower-pollen"
       },
@@ -222,6 +237,12 @@
       },
       "max_gust_next_24h": {
         "default": "mdi:weather-windy"
+      },
+      "zero_degree_level": {
+        "default": "mdi:snowflake-thermometer"
+      },
+      "zero_degree_level_min_48h": {
+        "default": "mdi:snowflake-thermometer"
       },
       "fog": {
         "default": "mdi:weather-fog"

@@ -1,0 +1,97 @@
+blueprint:
+  name: Swiss Meteo – rain protection for awnings
+  description: >-
+    Runs your own actions when the rain radar shows rain reaching the
+    forecast point within about 30 minutes, or rain there (retract the
+    awning, close the roof window), and a second set of actions once it has
+    been dry for the time you choose (release the awning again, let the
+    shading automation take over).
+
+
+    The radar sensors "Rain approaching" and "Raining" of the integration
+    are the trigger; they need the rain radar switched on in the
+    integration's Configure dialog. The blueprint moves nothing by itself:
+    what happens is in your two sets of actions. A shower that returns
+    during the dry time starts the wait anew without retracting a second
+    time. While a sensor is unavailable it does not count as dry, and after
+    a restart of Home Assistant during the wait the release does not run –
+    in both cases the awning stays in.
+  domain: automation
+  source_url: https://github.com/prusuino/ha_swiss_meteo/blob/main/blueprints/automation/awning_rain_protection.yaml
+  author: prusuino
+  homeassistant:
+    min_version: 2025.4.0
+  input:
+    rain_sensors:
+      name: Radar rain sensors
+      description: >-
+        The "Rain approaching" sensor of a Swiss Meteo entry – it is also on
+        while it rains. Choose "Raining" instead to react only when the rain
+        is there, or both. Not "Rain expected": that one looks six hours
+        ahead in the forecast and would keep the awning in for hours.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: swiss_meteo
+              domain: binary_sensor
+              device_class: moisture
+    dry_minutes:
+      name: Dry time before the release
+      description: The release actions run once all chosen sensors have been off for this long.
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 240
+          step: 5
+          mode: box
+          unit_of_measurement: min
+    retract_actions:
+      name: Actions when rain is approaching or falling (retract)
+      description: >-
+        The variables sensor, place, eta_min (minutes until the rain
+        arrives, if known) and rain_rate (mm/h at the point) are available
+        in templates.
+      default: []
+      selector:
+        action:
+    release_actions:
+      name: Actions once it has been dry for that time (release)
+      description: The variables sensor, place and dry_minutes are available in templates.
+      default: []
+      selector:
+        action:
+
+# one run from the first rain to the release: rain that follows while it
+# waits is no new run
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input rain_sensors
+    to: "on"
+
+variables:
+  rain_sensors: !input rain_sensors
+  dry_minutes: !input dry_minutes
+  sensor: "{{ trigger.entity_id }}"
+  place: "{{ device_attr(trigger.entity_id, 'name') }}"
+  eta_min: "{{ state_attr(trigger.entity_id, 'eta_min') }}"
+  rain_rate: "{{ state_attr(trigger.entity_id, 'rain_rate') }}"
+
+actions:
+  - sequence: !input retract_actions
+  # Dry means: every chosen sensor is off. The second wait ends early when
+  # one of them is no longer off; only when it runs its full time has it
+  # been dry for that long.
+  - repeat:
+      sequence:
+        - wait_template: "{{ [rain_sensors] | flatten | reject('is_state', 'off') | list | count == 0 }}"
+        - wait_template: "{{ [rain_sensors] | flatten | reject('is_state', 'off') | list | count > 0 }}"
+          timeout:
+            minutes: !input dry_minutes
+      until:
+        - "{{ not wait.completed }}"
+  - sequence: !input release_actions

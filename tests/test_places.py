@@ -11,7 +11,8 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry, mock_component
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service, mock_component
 
 from custom_components.swiss_meteo.const import DOMAIN, MAX_PLACES, SUBENTRY_PLACE
 from custom_components.swiss_meteo.diagnostics import async_get_config_entry_diagnostics
@@ -141,8 +142,12 @@ async def test_a_place_has_a_device_with_two_entities(hass: HomeAssistant, loade
     assert (level["count"], level["upcoming"], level["highest_upcoming"]) == (1, 0, "none")
     assert level["warnings"][0]["headline"] == "Heavy snowfall"
     assert hass.states.get(ACTIVE).attributes["level"] == "orange"
+    assert level["type"] == "snow_ice"
+    assert hass.states.get(ACTIVE).attributes["active_types"] == {"snow_ice": "orange"}
     # the forecast point keeps its own
     assert hass.states.get("sensor.swiss_meteo_0001_warning_level").state == "yellow"
+    assert hass.states.get("sensor.swiss_meteo_0001_warning_level").attributes["type"] == "wind"
+    assert hass.states.get("binary_sensor.swiss_meteo_0001_warning_active").attributes["active_types"] == {"wind": "yellow"}
 
     registry = er.async_get(hass)
     place = find_device(hass, f"{ENTRY_ID}_placebern0001")
@@ -165,6 +170,41 @@ async def test_a_place_follows_the_feed(hass: HomeAssistant, loaded) -> None:
     await hass.async_block_till_done()
     assert hass.states.get(LEVEL).state == "none"
     assert hass.states.get(ACTIVE).state == "off"
+
+
+async def test_type_and_level_work_for_a_place(hass: HomeAssistant, loaded) -> None:
+    """The warning triggers and the condition with their options, on the
+    sensor of a further place: Bern has an orange snow warning, the
+    forecast point a yellow wind warning."""
+    entry, session = loaded
+    home = "binary_sensor.swiss_meteo_0001_warning_active"
+    cleared = async_mock_service(hass, "test", "cleared")
+    passed = async_mock_service(hass, "test", "passed")
+    snow = {"warning_type": ["snow_ice"], "minimum_level": "orange"}
+    assert await async_setup_component(hass, "automation", {"automation": [
+        {"alias": "snow over", "trigger": {"trigger": "swiss_meteo.warning_cleared", "target": {"entity_id": [ACTIVE, home]}, "options": snow},
+         "action": {"action": "test.cleared", "data": {"where": "{{ trigger.entity_id }}"}}},
+        {"alias": "snow in bern", "trigger": {"trigger": "event", "event_type": "look"},
+         "condition": {"condition": "swiss_meteo.is_warning_active", "target": {"entity_id": ACTIVE}, "options": snow},
+         "action": {"action": "test.passed", "data": {"where": "bern"}}},
+        {"alias": "snow at home", "trigger": {"trigger": "event", "event_type": "look"},
+         "condition": {"condition": "swiss_meteo.is_warning_active", "target": {"entity_id": home}, "options": snow},
+         "action": {"action": "test.passed", "data": {"where": "home"}}},
+    ]})
+    await hass.async_block_till_done()
+    hass.bus.async_fire("look")
+    await hass.async_block_till_done()
+    assert [call.data["where"] for call in passed] == ["bern"]
+
+    session.routes.update(warning_routes({"warnings": [alert("zurich")]}))  # the snow warning for Bern is gone
+    warnings = entry.runtime_data.warnings
+    warnings._read_at = None  # read the feed again
+    await warnings.async_refresh()
+    await hass.async_block_till_done()
+    assert [call.data["where"] for call in cleared] == [ACTIVE]
+    hass.bus.async_fire("look")
+    await hass.async_block_till_done()
+    assert len(passed) == 1
 
 
 async def test_removing_a_place_removes_its_device(hass: HomeAssistant, loaded) -> None:

@@ -88,6 +88,15 @@ async def swiss_now(hass: HomeAssistant, freezer) -> datetime:
 
 
 @pytest.fixture(autouse=True)
+def no_first_read_wait():
+    """The start gives the other feeds a few seconds to answer. The tests run
+    on a frozen clock, where that wait would never end for a feed held back,
+    so it is switched off; `test_startup` switches it on where it is the point."""
+    with patch("custom_components.swiss_meteo.FIRST_READ_WAIT", 0):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def climate_files():
     """The station's daily archive and current year, answered from memory
     for every test: the climate figures are read whenever an entry has a
@@ -146,7 +155,8 @@ def setup_integration(
         mock_component(hass, "recorder")
         entry = make_entry(hass, data, options)
         assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+        # the feeds besides the forecast are read after the setup
+        await hass.async_block_till_done(wait_background_tasks=True)
         return entry
 
     return _setup

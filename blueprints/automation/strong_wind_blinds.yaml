@@ -1,5 +1,5 @@
 blueprint:
-  name: Swiss Meteo – strong wind: raise the blinds
+  name: "Swiss Meteo – strong wind: raise the blinds"
   description: >-
     Raises the selected covers when the MeteoSwiss forecast expects gusts
     above your threshold within the next six hours, and runs your own

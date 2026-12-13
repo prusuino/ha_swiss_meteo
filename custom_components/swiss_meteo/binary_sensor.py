@@ -32,7 +32,9 @@ from .derived import (
     MOWING_HOURS,
     MOWING_MIN_TEMPERATURE,
     MOWING_MONTHS,
+    ATTR_RAIN_HOURS,
     RAIN_THRESHOLD_MM,
+    RAIN_WINDOW_HOURS,
     WATERING_HOURS,
     WATERING_MAX_RAIN,
     WATERING_MIN_HIGH,
@@ -44,15 +46,15 @@ from .derived import (
     mowing_window,
     next_rain,
     night_minimum,
+    rain_hours,
     todays_high,
     window_sum,
 )
 from .device import device_info, entry_suffix, place_device_info
 from .local import LocalCoordinator
-from .meteoalarm import Place, WarningsCoordinator, WarningsData
+from .meteoalarm import ATTR_ACTIVE_TYPES, Place, WarningsCoordinator, WarningsData
 from .radar import RadarCoordinator
 
-RAIN_WINDOW_HOURS = 6
 FROST_THRESHOLD = 0.0
 
 
@@ -106,9 +108,13 @@ class _Base(CoordinatorEntity[ForecastCoordinator], BinarySensorEntity):
 
 class RainExpectedSensor(_Base):
     """On when at least 0.1 mm of precipitation is forecast for one of the
-    next six hours."""
+    next six hours. The rain triggers and conditions can be given a window,
+    an amount and a chance of rain of their own: they judge the hours this
+    sensor tells as an attribute."""
 
     _attr_device_class = BinarySensorDeviceClass.MOISTURE
+    # two days of hours that move on with every hour: of no use in the past
+    _unrecorded_attributes = frozenset({ATTR_RAIN_HOURS})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator) -> None:
         super().__init__(hass, entry, coordinator, "rain_expected")
@@ -139,6 +145,8 @@ class RainExpectedSensor(_Base):
             attrs["next_rain"] = dt_util.as_local(hit[0]).isoformat()
             attrs["next_rain_mm"] = hit[1]
             attrs["hours_until_rain"] = max(0, round((hit[0] - dt_util.utcnow()).total_seconds() / 3600))
+        # what the rain triggers and conditions judge a window of their own by
+        attrs[ATTR_RAIN_HOURS] = rain_hours(snap)
         return attrs
 
 
@@ -238,7 +246,14 @@ class WarningActiveSensor(CoordinatorEntity[WarningsCoordinator], BinarySensorEn
         data = self._warnings
         if data is None:
             return {}
-        return {"level": data.level(), "count": len(data.active), "upcoming": len(data.upcoming), "warnings": data.as_list(brief=True)}
+        return {
+            "level": data.level(),
+            "count": len(data.active),
+            "upcoming": len(data.upcoming),
+            # what the warning triggers and the condition judge type and level by
+            ATTR_ACTIVE_TYPES: data.by_type(),
+            "warnings": data.as_list(brief=True),
+        }
 
 
 class PlaceWarningActiveSensor(WarningActiveSensor):
@@ -346,6 +361,13 @@ class MowingWeatherSensor(_Base):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator, gauge: StationCoordinator | None) -> None:
         super().__init__(hass, entry, coordinator, "mowing_weather")
         self._gauge = gauge
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self._gauge is not None:
+            # the gauge is read after the setup and every ten minutes: what
+            # it measured counts as soon as it is there
+            self.async_on_remove(self._gauge.async_add_listener(self.async_write_ha_state))
 
     def _measured(self) -> float | None:
         """The rain of the last three hours, while the gauge is fresh."""

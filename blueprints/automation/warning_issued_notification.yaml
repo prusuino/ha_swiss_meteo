@@ -1,0 +1,161 @@
+blueprint:
+  name: Swiss Meteo – warning issued
+  description: >-
+    Runs your own actions when an official warning (MeteoSwiss via
+    MeteoAlarm) comes into force for the forecast point or for a further
+    place – send a notification, switch a light to the colour of the
+    warning. Choose the types of warning that count and the level from which
+    they count: a wind warning from orange up, say, and the yellow rain
+    warning is left alone. It also runs when such a warning joins another
+    one already in force, or when a warning is raised to the chosen level.
+
+
+    The trigger "Warning issued" of the integration does the work; it needs
+    Home Assistant 2026.10 or newer and the official warnings switched on in
+    the integration's Configure dialog. The type, the level and the validity
+    of the warning are handed to your actions as variables, together with a
+    title and a message ready to send.
+  domain: automation
+  source_url: https://github.com/prusuino/ha_swiss_meteo/blob/main/blueprints/automation/warning_issued_notification.yaml
+  author: prusuino
+  homeassistant:
+    min_version: 2026.10.0
+  input:
+    warning_sensors:
+      name: Warning active sensor
+      description: >-
+        The "Warning active" sensor of a Swiss Meteo entry; add the ones of
+        further places if you like. Not "Strong wind expected", which the
+        list offers too: it is no warning sensor and would never fire here.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: swiss_meteo
+              domain: binary_sensor
+              device_class: safety
+    warning_types:
+      name: Types of warning
+      description: Only warnings of these types count. Nothing chosen – every type.
+      default: []
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Wind
+              value: wind
+            - label: Snow and ice
+              value: snow_ice
+            - label: Thunderstorm
+              value: thunderstorm
+            - label: Fog
+              value: fog
+            - label: High temperature
+              value: high_temperature
+            - label: Low temperature
+              value: low_temperature
+            - label: Coastal event
+              value: coastal_event
+            - label: Forest fire
+              value: forest_fire
+            - label: Avalanches
+              value: avalanches
+            - label: Rain
+              value: rain
+            - label: Flooding
+              value: flooding
+            - label: Rain and flooding
+              value: rain_flood
+            - label: Marine hazard
+              value: marine
+            - label: Drought
+              value: drought
+            - label: Other
+              value: other
+    minimum_level:
+      name: From level
+      description: Only warnings of this level or higher count.
+      default: yellow
+      selector:
+        select:
+          options:
+            - label: Yellow
+              value: yellow
+            - label: Orange
+              value: orange
+            - label: Red
+              value: red
+    warning_actions:
+      name: Actions when the warning is issued
+      description: >-
+        For example a notification that sends the variables title and
+        message. Also available in templates: warning_type, warning_level,
+        valid_from and valid_until (date and time in ISO format, empty if
+        the warning does not tell them), type_name, headline, place and
+        sensor.
+      default: []
+      selector:
+        action:
+
+# warnings for several places can come at the same moment: each gets its turn
+mode: queued
+max: 10
+
+triggers:
+  - trigger: swiss_meteo.warning_issued
+    target:
+      entity_id: !input warning_sensors
+    options:
+      warning_type: !input warning_types
+      minimum_level: !input minimum_level
+
+variables:
+  warning_types: !input warning_types
+  minimum_level: !input minimum_level
+  sensor: "{{ trigger.entity_id }}"
+  place: "{{ device_attr(trigger.entity_id, 'name') }}"
+  # The most severe warning in force that matches the choice: the sensor
+  # lists the warnings in force first, the highest level first.
+  warning: >-
+    {% set levels = ['yellow', 'orange', 'red'] %}
+    {% set least = levels.index(minimum_level) if minimum_level in levels else 0 %}
+    {% set found = namespace(warning=none) %}
+    {% for item in trigger.to_state.attributes.warnings | default([], true) %}
+      {% if found.warning is none and not item.upcoming and item.level in levels
+            and levels.index(item.level) >= least
+            and (not warning_types or item.type in warning_types) %}
+        {% set found.warning = item %}
+      {% endif %}
+    {% endfor %}
+    {{ found.warning }}
+  warning_type: "{{ warning.type if warning is mapping else none }}"
+  warning_level: "{{ warning.level if warning is mapping else trigger.to_state.attributes.level }}"
+  valid_from: "{{ warning.onset if warning is mapping else none }}"
+  valid_until: "{{ warning.expires if warning is mapping else none }}"
+  headline: "{{ warning.headline if warning is mapping else none }}"
+  type_names:
+    wind: Wind
+    snow_ice: Snow and ice
+    thunderstorm: Thunderstorm
+    fog: Fog
+    high_temperature: High temperature
+    low_temperature: Low temperature
+    coastal_event: Coastal event
+    forest_fire: Forest fire
+    avalanches: Avalanches
+    rain: Rain
+    flooding: Flooding
+    rain_flood: Rain and flooding
+    marine: Marine hazard
+    drought: Drought
+    other: Weather
+  type_name: "{{ type_names.get(warning_type, 'Weather') }}"
+  title: "{{ place }}: {{ type_name | lower }} warning, level {{ warning_level }}"
+  message: >-
+    {{ headline.rstrip('.') if headline else type_name ~ ' warning' }}{% if valid_from and valid_until %}
+    – valid from {{ as_timestamp(valid_from) | timestamp_custom('%a %H:%M') }}
+    until {{ as_timestamp(valid_until) | timestamp_custom('%a %H:%M') }}{% elif valid_until %}
+    – valid until {{ as_timestamp(valid_until) | timestamp_custom('%a %H:%M') }}{% endif %}.
+
+actions:
+  - sequence: !input warning_actions

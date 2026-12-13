@@ -19,7 +19,7 @@
  * Served by the integration at /swiss_meteo_files/swiss-meteo-card.js.
  */
 
-const CARD_VERSION = "1.9.0";
+const CARD_VERSION = "1.14.1";
 const ICON_BASE = "/swiss_meteo_files/icons/";
 
 const LABELS = {
@@ -199,6 +199,16 @@ function bearingArrow(deg) {
   if (deg == null) return "";
   return `<span class="arrow" style="transform: rotate(${Number(deg) + 180}deg)">➤</span>`;
 }
+// A time for a chart axis or a narrow cell: "14:00" where the clock has 24 hours,
+// "2 PM" where it has twelve ("02:00 PM" is too wide for eight ticks in a card).
+function axisTime(date, l, hass) {
+  // the clock chosen in the user profile wins; "language" and "system" leave it to the language
+  const chosen = hass && hass.locale && hass.locale.time_format;
+  const twelve = chosen === "12" ? true : chosen === "24" ? false : new Intl.DateTimeFormat((hass && hass.locale && hass.locale.language) || l, { hour: "numeric" }).resolvedOptions().hour12;
+  if (chosen === "12" || chosen === "24") return date.toLocaleTimeString(l, twelve ? { hour: "numeric", hour12: true } : { hour: "2-digit", minute: "2-digit", hour12: false });
+  return date.toLocaleTimeString(l, twelve ? { hour: "numeric" } : { hour: "2-digit", minute: "2-digit" });
+}
+
 function weekday(date, l) {
   return date.toLocaleDateString(l, { weekday: "short" });
 }
@@ -455,13 +465,18 @@ class SwissMeteoCard extends HTMLElement {
         if (r.temperature != null) parts.push(`<text class="tlabel" x="${x(i)}" y="${y(r.temperature) - 16}">${fmt(r.temperature)}°</text>`, `<circle class="dot" cx="${x(i)}" cy="${y(r.temperature)}" r="7" />`);
         const icon = iconFor(r.symbol, r.condition, isNightAt(d, hass), this._config.animated);
         parts.push(`<image href="${icon}" x="${x(i) - 40}" y="${padT - 118}" width="80" height="80" />`);
-        parts.push(`<text class="xlabel" x="${x(i)}" y="${H - 34}">${esc(d.toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit" }))}</text>`);
+        parts.push(`<text class="xlabel" x="${x(i)}" y="${H - 34}">${esc(axisTime(d, l, hass))}</text>`);
         if (d.getHours() < step) parts.push(`<text class="dlabel" x="${x(i)}" y="${H - 6}">${esc(weekday(d, l))}</text>`);
       }
       if (d.getHours() === 0 && i > 0) parts.push(`<line class="dayline" x1="${x(i) - plotW / n / 2}" x2="${x(i) - plotW / n / 2}" y1="${padT - 10}" y2="${padT + plotH}" />`);
     });
     // precipitation scale on the right
-    parts.push(`<text class="plabel" x="${W - 4}" y="${padT + plotH - barH(pmax) - 8}">${fmt(pmax, pmax < 2 ? 1 : 0)} mm</text>`);
+    // it stands on the side where the temperature line is further away
+    const py = padT + plotH - barH(pmax) - 8;
+    const edge = Math.max(1, Math.round(n / 8));
+    const clear = (part) => Math.min(...part.map((r) => (r.temperature != null ? Math.abs(y(r.temperature) - (py - 10)) : Infinity)));
+    const left = clear(rows.slice(0, edge)) > clear(rows.slice(-edge));
+    parts.push(`<text class="plabel" x="${left ? 4 : W - 4}" y="${py}"${left ? ' style="text-anchor: start"' : ""}>${fmt(pmax, pmax < 2 ? 1 : 0)} mm</text>`);
     return `<div class="hourly"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${parts.join("")}</svg></div>`;
   }
 
@@ -842,6 +857,8 @@ class SwissMeteoDailyCard extends HTMLElement {
       if (a.elevation != null) title += `, ${fmt(a.elevation)} ${LL(hass, "asl")}`;
     }
     const rows = (this._daily || []).slice(0, Math.max(1, Math.min(9, Number(this._config.days) || 9)));
+    const longest = Math.max(0, ...rows.map((r, i) => String(dayLabel(hass, new Date(r.datetime), i)).length));
+    const wdWidth = longest > 6 ? `--wd: ${(longest * 0.62).toFixed(2)}em;` : "";
     const lines = rows.map((r, i) => {
       const d = new Date(r.datetime);
       const icon = iconFor(r.symbol, r.condition, false, this._config.animated);
@@ -867,7 +884,7 @@ class SwissMeteoDailyCard extends HTMLElement {
     this.shadowRoot.innerHTML = `${this._style()}<ha-card class="${(this._config.theme === "ha" ? "ha" : this._config.theme === "glass" ? "meteo gl" : "meteo") + (this._config.size === "small" ? " small" : "")}">
       <div class="head">${esc(title)}</div>
       ${empty}
-      <div class="list">${lines.join("")}</div>
+      <div class="list"${wdWidth ? ` style="${wdWidth}"` : ""}>${lines.join("")}</div>
       ${toggles}
       <div class="foot">${esc(LL(hass, "source"))}</div>
     </ha-card>`;
@@ -896,16 +913,16 @@ class SwissMeteoDailyCard extends HTMLElement {
       .head { font-size: 1.6em; font-weight: 700; line-height: 1.15; margin-bottom: 12px; cursor: pointer; color: var(--sm-text); }
       ha-card.small { padding: 10px 12px 6px; font-size: 0.9em; }
       ha-card.small .head { font-size: 1.3em; margin-bottom: 8px; }
-      ha-card.small .row { padding: 4px 8px; grid-template-columns: 3em 44px auto 24px 1fr; }
+      ha-card.small .row { padding: 4px 8px; grid-template-columns: var(--wd, 3em) 44px auto 24px 1fr; }
       ha-card.small .sym { width: 44px; height: 44px; }
       ha-card.small .box { padding: 4px 3px; min-width: 2.4em; }
       ha-card.small .toggles { margin: 10px 0 2px 4px; }
       .empty { opacity: 0.7; padding: 8px 0; }
       .list { background: var(--sm-panel); border-radius: 4px; overflow: hidden; }
-      .row { display: grid; grid-template-columns: 3.4em 56px auto 28px 1fr; grid-template-areas: "wd sym temps drops mm" "extra extra extra extra extra";
+      .row { display: grid; grid-template-columns: var(--wd, 3.4em) 56px auto 28px 1fr; grid-template-areas: "wd sym temps drops mm" "extra extra extra extra extra";
         align-items: center; gap: 0 8px; padding: 8px 12px; border-top: 2px solid var(--sm-line); color: var(--sm-text); }
       .row.first { border-top: none; }
-      .wd { grid-area: wd; font-size: 1.05em; }
+      .wd { grid-area: wd; font-size: 1.05em; white-space: nowrap; }
       .sym { grid-area: sym; width: 56px; height: 56px; }
       .temps { grid-area: temps; display: flex; gap: 6px; }
       .box { display: inline-block; min-width: 2.6em; text-align: center; padding: 6px 4px; border-radius: 3px; background: var(--sm-box); font-size: 1.05em; }
@@ -913,7 +930,7 @@ class SwissMeteoDailyCard extends HTMLElement {
       .mm { grid-area: mm; text-align: right; }
       .mm .val { font-size: 1.15em; font-weight: 500; }
       .mm .rng { font-size: 0.85em; color: var(--sm-dim); }
-      .extra { grid-area: extra; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9em; padding: 2px 0 0 calc(3.4em + 8px); color: var(--sm-dim); }
+      .extra { grid-area: extra; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9em; padding: 2px 0 0 calc(var(--wd, 3.4em) + 8px); color: var(--sm-dim); }
       .x { display: inline-flex; align-items: center; gap: 2px; }
       .x img { width: 26px; height: 26px; }
       .dim { opacity: 0.75; margin-left: 4px; }
@@ -1283,7 +1300,7 @@ class SwissMeteoForecastCard extends HTMLElement {
         <div class="now">
           <div class="title">${esc(title)}${asl}</div>
           <div class="cond">${esc(conditionText)}</div>
-          <div class="sec">${secondary.join(" · ")}</div>
+          <div class="sec">${secondary.map((s) => `<span>${s}</span>`).join(" · ")}</div>
         </div>
         <div class="temp">${fmt(a.temperature, 1)}<span class="unit">${esc(a.temperature_unit || "°C")}</span></div>
       </div>`);
@@ -1297,7 +1314,7 @@ class SwissMeteoForecastCard extends HTMLElement {
       const cells = rows.map((r, i) => {
         const d = new Date(r.datetime);
         if (hourly) {
-          const label = d.toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit" });
+          const label = axisTime(d, l, hass);
           const icon = iconFor(r.symbol, r.condition, isNightAt(d, hass), this._config.animated);
           const rain = r.precipitation != null && r.precipitation > 0 ? `<div class="rain">${fmt(r.precipitation, 1)} mm</div>` : `<div class="rain dry">${r.precipitation_probability != null ? fmt(r.precipitation_probability) + " %" : "–"}</div>`;
           return `<div class="col${d.getHours() === 0 && i > 0 ? " daybreak" : ""}"><div class="lbl">${esc(label)}</div><img src="${icon}" alt="" /><div class="t one">${fmt(r.temperature)}°</div>${rain}</div>`;
@@ -1346,6 +1363,7 @@ class SwissMeteoForecastCard extends HTMLElement {
       .title.small { cursor: pointer; margin-bottom: 8px; }
       .cond { font-size: calc(0.95em * var(--fs)); margin-top: 2px; color: var(--sm-text); }
       .sec { font-size: calc(0.8em * var(--fs)); color: var(--sm-dim); margin-top: 2px; }
+      .sec span { white-space: nowrap; }
       .temp { font-size: calc(2.6em * var(--fs)); font-weight: 300; line-height: 1; color: var(--sm-text); white-space: nowrap; }
       .temp .unit { font-size: 0.45em; margin-left: 2px; vertical-align: top; }
       .row { display: flex; gap: 2px; margin-top: 12px; overflow-x: auto; scrollbar-width: thin; }
@@ -1506,7 +1524,7 @@ class SwissMeteoSkyCard extends HTMLElement {
       const cells = rows.map((r, i) => {
         const d = new Date(r.datetime);
         if (hourly) {
-          const label = d.toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit" });
+          const label = axisTime(d, l, hass);
           const icon = iconFor(r.symbol, r.condition, isNightAt(d, hass), this._config.animated);
           const sub = r.precipitation != null && r.precipitation > 0 ? `${fmt(r.precipitation, 1)} mm` : r.precipitation_probability != null ? `${fmt(r.precipitation_probability)} %` : "";
           return `<div class="d"><div class="dn">${esc(label)}</div><img src="${icon}" alt="" /><div class="hi">${fmt(r.temperature)}°</div><div class="lo">${esc(sub)}</div></div>`;

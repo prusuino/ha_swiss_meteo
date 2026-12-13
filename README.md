@@ -12,7 +12,19 @@
 
 ![Swiss Meteo](readme_header.png)
 
-A Home Assistant custom integration for the **MeteoSwiss** forecast and measurements, from the official open data: the local forecast of your postal code (nine days, hour by hour, with the uncertainty range), the live values of the nearest SwissMetNet station every ten minutes, and a dashboard card with animated icons — read with range requests, so that the hourly forecast costs about ten megabytes a day where the files it lives in would be many gigabytes.
+The official MeteoSwiss weather for your place in Home Assistant: forecast, measurements, warnings, radar and pollen from open data, with the cards and the automation building blocks to use them.
+
+- **Local forecast** for your postal code or a summit: nine days, hour by hour, with the uncertainty range
+- **Live station values** of the nearest SwissMetNet station, every ten minutes
+- **Official warnings** matched to your place, and to further places you care about
+- **Rain radar** with a nowcast: raining now, the minutes until rain arrives, and the loop on a card
+- **Pollen**: seven species measured at the nearest MeteoSwiss pollen station
+- **Eight cards** for your dashboard, with animated icons and a visual editor
+- **For automations**: 13 triggers, 9 conditions and 8 blueprints, no templates needed
+
+![Main card](docs/card-main.png)
+
+[![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_swiss_meteo&category=integration)
 
 > **Open data only.** Everything comes from the files MeteoSwiss publishes under CC BY 4.0 on the federal geodata platform, plus the official warnings from MeteoAlarm (EUMETNET, CC BY 4.0), where MeteoSwiss publishes them. No app backend, no scraping, no API key, no Python dependencies. The one source besides the federal platform that is on by default is the MeteoAlarm feed for the warnings; Open-Meteo (air quality, UV index, pollen forecast) is off until you switch it on.
 >
@@ -21,25 +33,25 @@ A Home Assistant custom integration for the **MeteoSwiss** forecast and measurem
 ## Highlights
 
 - **Everything official, in one device**: the MeteoSwiss local forecast, the live values of a SwissMetNet station, the official warnings and the pollen counts — all from open data, read by one integration.
-- **Reads sparingly, and says what it reads**: a forecast file is 30 to 34 MB for all of Switzerland; range requests fetch only the rows of your point, and the integration remembers where they stood, so the next model run is read at the known place instead of searched for. Measured on 2026-11-22: the hourly forecast costs about 0.4 MB per model run (MeteoSwiss publishes one every hour, so about 10 MB a day), the extended hourly values another 0.8 MB per run (about 20 MB a day), the radar 30 to 160 KB per frame depending on how much rain there is (8 to 45 MB a day), the daily forecast alone about 2 MB a day. The very first read, before anything is remembered, costs about 4 MB. The warnings cost what the MeteoAlarm feed weighs, 1.7 MB on a day with 200 alerts in force, read when it changed and at least once an hour. A traffic sensor shows what the entry transferred since midnight; the count is kept over a restart of Home Assistant. The forecast is kept as well: after a restart or a reload the entities show the run they had, and nothing is read again until MeteoSwiss publishes the next one.
-- **Built for the automation editor**: triggers (rain expected, rain cleared, frost tonight, new run, warning issued, warning cleared), conditions (rain expected, dry, frost expected, warning in force) and ready-made blueprints — no templates needed.
+- **Reads sparingly, and says what it reads**: a forecast file is 30 to 34 MB for all of Switzerland; range requests fetch only the rows of your point, so the hourly forecast costs about 10 MB a day. A traffic sensor shows what the entry transferred since midnight ([the measured figures](#background)).
+- **Built for the automation editor**: 13 triggers and 9 conditions for rain, frost, strong wind, fog, warnings and new forecast runs, plus eight blueprints — no templates needed ([the full list](#triggers-and-conditions-in-the-automation-editor)).
 - **Figures for heating and solar**: heating degree days, daily mean temperature, global radiation and sunshine sums for today and tomorrow, as sensors.
 - **Everyday answers without templates**: laundry weather, frozen windscreen tomorrow morning, cool night after a hot day, watering needed, a good day to mow — plus what the air feels like and where the pressure is going.
-- **Fog and low stratus from the stations**: whether your station sits in the fog or under low stratus, and between which heights the grey ends — judged from the sunshine of the stations around and above it, with triggers for "fog formed" and "fog cleared".
+- **Fog and low stratus from the stations**: whether your station sits in the fog or under low stratus, and between which heights the grey ends — estimated from the sunshine of the stations around and above it.
 - **A weather calendar**: the official warnings and the hot, frosty and very wet days of the forecast as calendar entries (off by default).
 - **Your station's climate**: the normal of the day (1991–2020), yesterday against its normal, the day's records back to the station's first year, the first frost and the first snow of the season.
-- **A forecast for your own place**: name an outdoor sensor of yours, and the integration learns how your place differs from the forecast point — by hour of the day and by clear or cloudy sky — and gives you the corrected temperatures, a frost sensor for your own garden and the proof of how far the forecast was off a day ahead.
-- **A word when the forecast changes**: name a stretch of time you care about — a barbecue, a hike — and an event fires when a new run changes what to expect in it: rain now expected or no longer, clearly warmer or colder, strong wind. With a notification blueprint.
+- **A forecast for your own place**: name an outdoor sensor of yours, and the integration learns how your place differs from the forecast point: corrected temperatures, a frost sensor for your own garden and the proof of how far the forecast was off.
+- **A word when the forecast changes**: name a stretch of time you care about — a barbecue, a hike — and an event fires when a new run changes the rain, the temperature or the wind to expect in it. With a notification blueprint.
 - **Rain and frost at a glance**: the next rain as a timestamp, "rain expected" for the coming hours, "frost tonight" for the garden.
 - **Official warnings matched to your place**: the MeteoSwiss warnings (via MeteoAlarm) are tested against your forecast point itself, with a banner on the cards.
-- **Warnings for further places**: the holiday home, where your parents live, where you work — add a place to an entry and it gets its own warning level and warning sensor, with the same triggers. No forecast is set up for it and nothing more is read than the alerts that cover it.
+- **Warnings for further places**: the holiday home, where your parents live, where you work — each place gets its own warning level and warning sensor, and nothing more is read than the alerts that cover it.
 - **Pollen with the MeteoSwiss load classes**: seven species from the nearest of the 15 pollen stations.
-- **Rain from a gauge nearby**: besides its weather stations, MeteoSwiss runs about 140 automatic rain gauges at other places. Where one of them is closer to you, pick it and the measured precipitation comes from it, everything else still from the weather station.
-- **Optional: air quality, UV index and pollen forecast**: MeteoSwiss publishes none of the three as open data for a point, so a switch (off by default) adds them from Open-Meteo — modelled CAMS values on a device of their own, clearly labelled as not official MeteoSwiss data.
+- **Rain from a gauge nearby**: MeteoSwiss runs about 140 automatic rain gauges besides its weather stations. Where one is closer to you, the measured precipitation comes from it.
+- **Optional: air quality, UV index and pollen forecast**: a switch (off by default) adds them from Open-Meteo — modelled values on a device of their own, labelled as not official MeteoSwiss data.
 - **Decades of station history**: one action imports the station's archive (hourly since 1980, daily since the station started) into the long-term statistics.
-- **Switzerland at a glance**: one card shows the whole country on the swisstopo relief — the forecast of 19 places for nine days, every official warning as a coloured area and the radar of the last hour, without setting up a single extra place.
-- **Eight dashboard cards**: hourly chart with uncertainty bands, nine-day strip, daily list, map of Switzerland, sky card, radar card, Switzerland card, climate stripes — in the Swiss Meteo palette, your Home Assistant theme or a glass look, in sizes from small to XL, with animated or still icons, all with a visual editor.
-- **Set up in a minute**: from your Home Assistant location or by typing a place or postal code; German, English, French and Italian; diagnostics download with your location redacted.
+- **Switzerland at a glance**: one card shows the whole country — the forecast of 19 places for nine days, every official warning as a coloured area and the radar of the last hour, without a single extra entry.
+- **Eight dashboard cards**: the main card with hourly chart and nine-day strip, forecast, daily list, map, sky, radar, Switzerland and climate stripes — in three looks, in sizes from small to XL, with animated or still icons, all with a visual editor.
+- **Set up in a minute**: from your Home Assistant location or by typing a place or postal code — summits, passes and resorts are found by name too; German, English, French and Italian; diagnostics download with your location redacted.
 
 ## Screenshots
 
@@ -81,7 +93,9 @@ The main card and the compact sizes on a wall tablet:
 
 ## Background
 
-Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Swiss postal code, the automatic station network, radar, pollen. The forecast, though, comes as one file per parameter and model run covering all of Switzerland — 30 to 34 MB for an hourly value, every hour. Reading your place out of that without pulling the whole file is what this integration does differently: the rows of one forecast point are fetched with HTTP range requests — a binary search over the file where the rows are grouped by point, a predicted position where they are grouped by hour — so a parameter costs some 40 KB instead of 33 MB. The traffic is shown as a sensor, so you can see it stay small.
+Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Swiss postal code, the automatic station network, radar, pollen. The forecast, though, comes as one file per parameter and model run covering all of Switzerland — 30 to 34 MB for an hourly value, every hour. Reading your place out of that without pulling the whole file is what this integration does differently: the rows of one forecast point are fetched with HTTP range requests — a binary search over the file where the rows are grouped by point, a predicted position where they are grouped by hour — so a parameter costs some 40 KB instead of 33 MB. The traffic is shown as a sensor, so you can see it stay small: the hourly forecast costs about ten megabytes a day where the files it lives in would be many gigabytes.
+
+The integration also remembers where the rows of your point stood, so the next model run is read at the known place instead of searched for. Measured on 2026-11-22: the hourly forecast costs about 0.4 MB per model run (MeteoSwiss publishes one every hour, so about 10 MB a day), the extended hourly values another 0.8 MB per run (about 20 MB a day), the radar 30 to 160 KB per frame depending on how much rain there is (8 to 45 MB a day), the daily forecast alone about 2 MB a day. The very first read, before anything is remembered, costs about 4 MB. The warnings cost what the MeteoAlarm feed weighs, 1.7 MB on a day with 200 alerts in force, read when it changed and at least once an hour. A traffic sensor shows what the entry transferred since midnight; the count is kept over a restart of Home Assistant. The forecast is kept as well: after a restart or a reload the entities show the run they had, and nothing is read again until MeteoSwiss publishes the next one.
 
 ## What it provides
 
@@ -89,6 +103,9 @@ Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Sw
 |---|---|
 | `weather.swiss_meteo_<id>` | The weather entity. Condition from the MeteoSwiss symbol (day/night aware), temperature, humidity, dew point, pressure, wind, gusts and bearing from the station when one is configured (else from the forecast). **Daily forecast** for nine days: condition, high, low, precipitation and its 10–90 % range, chance of rain, wind and gusts. **Hourly forecast** (option, on by default) for the coming 200+ hours: temperature with its 10–90 % range, precipitation with its range, chance of rain, wind, gusts, bearing, cloud cover, global radiation, sunshine minutes, zero-degree level and the symbol code. Attributes: `forecast_run`, `symbol`, `symbol_meaning`, `precipitation_probability`, `zero_degree_level`, `global_radiation`, `station`, `station_time`, `station_fresh`, `precipitation_station` (with a precipitation station), and the point's `point_name`, `latitude`, `longitude` and `elevation` (so the entity can be placed on a map). |
 | `sensor.swiss_meteo_<id>_temperature` … | The station's 10-minute values: temperature, dew point, humidity, pressure (QNH), wind, gusts, wind direction, precipitation, sunshine, global radiation enabled by default; temperature at 5 cm and at the surface, pressure QFF and station level, vapour pressure, 3-second gusts, diffuse, reflected and longwave radiation, snow depth, wind chill, soil temperatures at 5/10/20 cm, the 850 and 700 hPa geopotential heights and the foehn index created disabled — every column of the station file, 28 in all; a station that does not measure a value leaves its sensor unknown. Unavailable once the station's file is older than 45 minutes. With a **precipitation station** chosen, the precipitation sensor shows that rain gauge instead — same entity id, so history and dashboards stay — and names it in its `station` and `station_name` attributes; it follows the gauge's own file and its 45 minutes. |
+| `sensor.swiss_meteo_<id>_measured_max_today` / `_measured_min_today` | **Measured today:** the highest and the lowest temperature your weather station measured since local midnight, each with the time of the measurement as the attribute `at`. Kept from the 10-minute values that are read anyway — nothing more is read — and over a restart of Home Assistant. Unknown from midnight until the first measurement of the day, unavailable with the station's other values. |
+| `sensor.swiss_meteo_<id>_measured_precipitation_today` / `_measured_sunshine_today` | The precipitation (mm) and the sunshine duration (shown in hours) measured since local midnight, as sums of the 10-minute values; the precipitation comes from the **precipitation station** when one is chosen (the attribute `station` says which). Zero means that nothing was measured to fall or shine; until the first measurement of the day they are unknown. Attributes: `since` and the number of `measurements` in the sum. They start anew at local midnight and say so with `last_reset`, so the long-term statistics count each day once. |
+| `sensor.swiss_meteo_<id>_measured_max_gust_today` | The strongest gust measured since local midnight, in km/h, with its time as the attribute `at`. A value your station does not measure leaves its sensor unknown, as with the 10-minute values. |
 | `sensor.swiss_meteo_<id>_today_max` / `_today_min` / `_today_precipitation` | Today's high, low and precipitation from the daily forecast; the same for tomorrow (`_tomorrow_…`). |
 | `sensor.swiss_meteo_<id>_today_mean` / `_tomorrow_mean` | The day's mean temperature: the mean of the hourly values when the day is covered, else of the high and low. |
 | `sensor.swiss_meteo_<id>_heating_degree_days_today` / `_tomorrow` | Heating degree days after SIA 381/3 (12/20): 20 °C minus the mean on days with a mean below 12 °C, else 0. For heating and heat-pump automations. |
@@ -99,7 +116,9 @@ Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Sw
 | `sensor.swiss_meteo_<id>_today_precipitation_probability` / `_tomorrow_precipitation_probability` | The highest chance of rain of the day's hours, in percent. |
 | `sensor.swiss_meteo_<id>_today_max_gust` / `_tomorrow_max_gust` | The strongest gust still to come today (hours that have passed do not count) and tomorrow's strongest, in km/h, with the hour as the attribute `at`. |
 | `sensor.swiss_meteo_<id>_max_gust_next_24h` | The strongest gust of the coming 24 hours, whatever the calendar day, in km/h, with the hour as the attribute `at`. |
-| `binary_sensor.swiss_meteo_<id>_rain_expected` | On when rain is forecast for one of the next six hours. Attributes: next rain, amount in 6 and 24 hours. |
+| `sensor.swiss_meteo_<id>_zero_degree_level` | The zero-degree level of the running hour, in metres above sea level. Only with the **extended hourly values** switched on; disabled by default. |
+| `sensor.swiss_meteo_<id>_zero_degree_level_min_48h` | The lowest zero-degree level of the next 48 hours, with the hour it is reached as the attribute `at`. Only with the **extended hourly values** switched on; disabled by default. |
+| `binary_sensor.swiss_meteo_<id>_rain_expected` | On when rain is forecast for one of the next six hours. Attributes: next rain, amount in 6 and 24 hours, and `hours_ahead` — amount and chance of rain for the running hour and the 48 after it, which the rain triggers and conditions judge a [window of their own](#rain-by-window-amount-and-chance) by (not recorded). |
 | `binary_sensor.swiss_meteo_<id>_strong_wind_expected` | On when the hourly forecast has gusts at or above your threshold (60 km/h by default, set in the Configure dialog) within the next six hours; the peak and its hour as attributes. For blinds and awnings. |
 | `binary_sensor.swiss_meteo_<id>_frost_tonight` | On when the forecast drops to 0 °C or below before 09:00 the next morning, with the minimum and its hour. |
 | `binary_sensor.swiss_meteo_<id>_laundry_weather` | On while today still has four dry hours in a row between 08:00 and 20:00: no precipitation, at most a 30 % chance of rain and 5 °C or more. Attributes: the window and its length. |
@@ -118,8 +137,8 @@ Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Sw
 | `sensor.swiss_meteo_<id>_month_temperature` / `_month_precipitation` | The running month up to the newest measured day: its mean temperature with the normal of the same days and the difference, and its precipitation with the normal of the whole month (1991–2020) and the share reached. |
 | `sensor.swiss_meteo_<id>_pollen_birch` / `_grasses` / `_alder` / `_hazel` / `_beech` / `_ash` / `_oak` | Hourly pollen concentration (pollen/m³) of the chosen MeteoSwiss pollen station, with the day's mean and the MeteoSwiss load class (`level`) as attributes. |
 | `sensor.swiss_meteo_<id>_pollen_level` | The highest load class of the day over the seven species: none, low, moderate, high, very high (MeteoSwiss classes, from the mean daily concentration), with the class per species as attributes. |
-| `sensor.swiss_meteo_<id>_warning_level` | The highest colour of the **official warnings** in force for the forecast point — none, yellow, orange, red (MeteoAlarm's levels; MeteoSwiss publishes its warnings through MeteoAlarm, the EUMETNET warning service). Attributes: the warnings in force and the announced ones (event, level, type, headline, description, instruction, onset, expiry, area names), counts, the next onset. Switzerland's alerts carry the warned area as polygons, so the integration matches them to your point itself — no region to pick, no key, one 1–20 KB feed read every ten minutes. |
-| `binary_sensor.swiss_meteo_<id>_warning_active` | On while an official warning is in force for the point (device class *safety*), with the warnings as attributes. |
+| `sensor.swiss_meteo_<id>_warning_level` | The highest colour of the **official warnings** in force for the forecast point — none, yellow, orange, red (MeteoAlarm's levels; MeteoSwiss publishes its warnings through MeteoAlarm, the EUMETNET warning service). Attributes: the warnings in force and the announced ones (event, level, type, headline, description, instruction, onset, expiry, area names), counts, the next onset. Switzerland's alerts carry the warned area as polygons, so the integration matches them to your point itself — no region to pick, no key. The list of alerts is read when it changed and at least once an hour (1.7 MB on a day with 200 alerts in force); an alert that covers your point is then read in full, once (about 45 KB). The attribute `type` names the type of the most severe warning in force (`wind`, `snow_ice`, `thunderstorm`, `rain`, `flooding`, …). |
+| `binary_sensor.swiss_meteo_<id>_warning_active` | On while an official warning is in force for the point (device class *safety*), with the warnings as attributes; `active_types` lists the highest level for each type in force, e.g. `{"wind": "orange", "rain": "yellow"}`. |
 | `sensor.swiss_meteo_<id>_<place>_warning_level`, `binary_sensor.swiss_meteo_<id>_<place>_warning_active` | The same two for every [further place](#warnings-for-further-places) added to the entry, on a device of their own named after the place. |
 | `sensor.swiss_meteo_<id>_radar_rain_rate` / `_radar_rain_distance` / `_radar_rain_eta` | **Radar nowcast** from the MeteoSwiss precipitation composite (PRECIP, 1 km, every 5 minutes, 30 to 160 KB per frame): the rain rate at your point right now (mm/h, the 3×3 km maximum), the distance to the nearest rain cell within 60 km, and the estimated minutes until rain reaches the point, derived from the motion of the rain field between the last frames (0 while it rains, unknown when nothing is heading your way within two hours). An estimate of the integration, not an official nowcast — the official INCA nowcast is not open data. Can be switched off in the options. |
 | `image.swiss_meteo_<id>_radar` | The newest radar frame around the point as a 200 × 200 km picture (1 km per pixel, rain-rate colours), for the picture cards. |
@@ -130,7 +149,7 @@ Since 2025 MeteoSwiss publishes its data openly: the local forecast for every Sw
 | `sensor.swiss_meteo_<id>_pollen_forecast_alder` / `_birch` / `_grass` / `_mugwort` / `_olive` / `_ragweed` | Optional, from Open-Meteo: the modelled pollen concentration of the running hour (grains/m³), with today's and tomorrow's maximum and the highest value of each of the four forecast days as attributes. Olive is disabled by default; outside the season the model has no values and the sensors show *unknown*. |
 | `sensor.swiss_meteo_<id>_forecast_run` | When the forecast run in use was issued (diagnostic), with the parameters read and any that were missing; `restored` tells that the run was taken over from before the restart and not read again. |
 | `sensor.swiss_meteo_<id>_station_time` | Time of the newest station row (diagnostic). |
-| `sensor.swiss_meteo_<id>_traffic_today` | Megabytes read from MeteoSwiss since midnight (diagnostic), with the request count. |
+| `sensor.swiss_meteo_<id>_traffic_today` | Megabytes the entry transferred since midnight (diagnostic), with the request count. Every feed counts: the forecast, the station, the rain gauge, the pollen station, the radar, the warnings from MeteoAlarm, Open-Meteo when switched on, and a history import. The count is kept over a restart of Home Assistant. |
 
 `<id>` is a short per-entry code so that two places do not collide; names are translated (German, English, French, Italian), ids are not.
 
@@ -213,20 +232,22 @@ On Home Assistant 2026.10 or newer the integration adds its own entries to the a
 
 | Trigger | Fires when |
 |---|---|
-| **Rain expected** | rain is forecast for one of the next six hours |
-| **Rain no longer expected** | the six-hour window is dry again |
+| **Rain expected** | rain is forecast for one of the next six hours, optionally within the hours, from the amount and from the chance of rain you choose |
+| **Rain no longer expected** | the six-hour window (or the window, amount and chance you chose) is dry again |
 | **Frost expected tonight** | the forecast drops to 0 °C or below before the next morning |
 | **New forecast run** | a new MeteoSwiss run has been read (hourly) |
-| **Warning issued** | an official warning comes into force for the point |
-| **Warning cleared** | no official warning is in force any more |
+| **Warning issued** | an official warning comes into force for the point or a further place, optionally only of the chosen types and from the chosen level |
+| **Warning cleared** | no official warning (of the chosen types and level) is in force any more |
 | **Rain approaching** | the radar shows rain reaching the point within about 30 minutes, or rain has started |
 | **Rain started** / **Rain stopped** | the radar shows rain at the point / no longer |
 | **Strong wind expected** / **no longer expected** | gusts at or above your threshold are forecast for the next six hours / not any more |
 | **Fog formed** / **Fog cleared** | the fog sensor finds fog or low stratus at the station / neither any more |
 
+![The triggers in the automation editor](docs/automation-triggers.png)
+
 **After an outage.** Home Assistant ignores a change that comes out of "unavailable", which is what an entity shows while MeteoSwiss cannot be reached. These triggers compare with the state before the outage instead: what began in the meantime still fires, and what was already there does not fire a second time; the "cleared", "stopped" and "no longer expected" triggers fire only when their sensor was on before.
 
-On 2026.11 or newer there are also the conditions **Rain is expected**, **No rain is expected**, **Frost is expected tonight**, **A warning is in force**, **It is raining**, **It is not raining**, **Rain is approaching**, **Strong wind is expected** and **Fog or low stratus**. Each trigger and condition targets the integration's own entities (pick an entity, a device or an area); the usual *for* duration and *trigger when* / *condition passes if* options apply.
+On 2026.11 or newer there are also the conditions **Rain is expected**, **No rain is expected**, **Frost is expected tonight**, **A warning is in force**, **It is raining**, **It is not raining**, **Rain is approaching**, **Strong wind is expected** and **Fog or low stratus**. **Rain is expected** and **No rain is expected** take the same window, amount and chance of rain as the two rain triggers, **A warning is in force** the type and level of the warning triggers. Each trigger and condition targets the integration's own entities (pick an entity, a device or an area); the usual *for* duration and *trigger when* / *condition passes if* options apply.
 
 ```yaml
 triggers:
@@ -240,6 +261,50 @@ conditions:
 ```
 
 On older versions use a state trigger on the binary sensors; they carry the same information.
+
+### Rain by window, amount and chance
+
+**Rain expected**, **Rain no longer expected** and the conditions **Rain is expected** and **No rain is expected** take three options, all optional:
+
+- **Within the next hours**: how far to look ahead, 1 to 48 hours; nothing entered means the six hours of the sensor.
+- **At least this much in an hour**: the precipitation an hour must bring to count, in mm; nothing entered means 0.1 mm. It is the amount of one hour, as the sensor counts it, not the sum over the window.
+- **At least this chance of rain**: the chance of rain that hour must have, in percent; nothing chosen means every chance.
+
+With an option set, the trigger or condition no longer follows the state of the rain sensor but judges the hourly forecast itself: an hour counts when it lies in the window, brings the amount and has the chance — all three in the same hour. *Rain expected* fires when such an hour comes into the window and none was in it before, whether a new forecast run brought it or the clock moved it in; *Rain no longer expected* fires when the last such hour is gone. So one automation can retract the awning for rain in the next two hours and another can skip the watering when 2 mm or more are likely within a day, both on the same sensor. Without the options all four behave as before.
+
+Nothing more is read for it. The rain sensor tells the hours as the attribute `hours_ahead` — amount and chance of rain for the running hour and the 48 after it — which moves on with every hour and every forecast run and is left out of the recorder. The chance is the one the weather entity shows for the hour; where a run gives none, the hour is judged by its amount alone. The options need the hourly forecast, like the sensor itself: an entry that reads the daily forecast only has no rain sensor to point them at.
+
+```yaml
+triggers:
+  - trigger: swiss_meteo.rain_expected
+    target:
+      entity_id: binary_sensor.swiss_meteo_ab12_rain_expected
+    options:
+      within_hours: 12
+      min_amount: 1
+      min_probability: 60
+```
+
+### Warnings by type and level
+
+**Warning issued**, **Warning cleared** and the condition **A warning is in force** take two options, both optional:
+
+- **Type of warning**: one or several of wind, snow and ice, thunderstorm, fog, high temperature, low temperature, coastal event, forest fire, avalanches, rain, flooding, rain and flooding, marine hazard, drought, other. These are the MeteoAlarm types; nothing chosen means every type.
+- **From level**: yellow, orange or red; nothing chosen means every level.
+
+With an option set, the trigger looks at the warnings of that kind only: *Warning issued* fires when a wind warning from orange up comes into force even though a yellow rain warning is already in force, and when a wind warning is raised from yellow to orange. *Warning cleared* fires when the last warning of that kind ends, whatever else stays in force. Without the options all three behave as before. They work the same way for the sensors of the further places.
+
+```yaml
+triggers:
+  - trigger: swiss_meteo.warning_issued
+    target:
+      entity_id: binary_sensor.swiss_meteo_ab12_warning_active
+    options:
+      warning_type:
+        - wind
+        - thunderstorm
+      minimum_level: orange
+```
 
 ### Blueprints
 
@@ -264,6 +329,14 @@ Blueprints with an import button:
 **Pause the irrigation when rain is coming** – switches a switch, input boolean or automation off while rain is expected or the next 24 hours bring more than your threshold, and on again when the forecast is dry.
 
 [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fprusuino%2Fha_swiss_meteo%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Firrigation_pause.yaml)
+
+**Rain protection for awnings** – when the rain radar shows rain reaching the forecast point within about 30 minutes, or rain there, it runs your own actions (retract the awning, close the roof window), and a second set of actions once it has been dry for the time you choose (30 minutes by default). A shower that returns in between starts the wait anew without retracting a second time. The blueprint moves nothing by itself – what happens is in your two sets of actions. Needs the rain radar switched on.
+
+[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fprusuino%2Fha_swiss_meteo%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fawning_rain_protection.yaml)
+
+**Warning issued** – runs your own actions when an official warning comes into force for the forecast point or for a further place: choose the types of warning that count and the level from which they count (a wind warning from orange up, say). The type, the level and the validity of the warning are handed to your actions as variables, together with a title and a message ready to send. Needs Home Assistant 2026.10 or newer.
+
+[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fprusuino%2Fha_swiss_meteo%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fwarning_issued_notification.yaml)
 
 ### Action: best window
 
@@ -332,9 +405,9 @@ data:
 - **Another weather station.** The station sensors keep their entity ids when you pick another weather station in **Configure** or **Reconfigure**, so their statistics so far are those of the station before. The dialog asks what to do with them: **Keep** (the graphs continue with the new station from now on) or **Rewrite from the archive of the new station** for the last 1 to 20 years. The rewrite runs once in the background after the reload, with hourly values (about 8 MB for every decade the years reach into; measured on 2026-12-04: 8.9 MB for one year); years before the chosen ones and the short-term history of the last days stay as they are. The precipitation of a separate precipitation station is left alone. If the archive cannot be read, the log says so; run the action then.
 - Hourly values cost about 7 MB per ten-year file plus 1 MB for the current year; daily values about 2.5 MB for the whole history. The traffic sensor counts them. Run it once; a second run over the same period replaces the rows. Keep one resolution for the totals (precipitation, sunshine, evaporation): an hourly run after a daily one, or the other way round, mixes rows of both kinds in the same statistic.
 
-## Dashboard card
+## Dashboard cards
 
-The integration ships a Lovelace card, **Swiss Meteo** (`custom:swiss-meteo-card`), with a visual editor: the current conditions with a large animated icon and the station values, an hourly chart — temperature line with its uncertainty band, precipitation bars with their 10–90 % range (the chance of rain sets their opacity), the symbols along the top, day boundaries — and the nine-day strip with high, low, precipitation, chance and range. The icons are [Meteocons](https://meteocons.com) by Bas Milius (MIT), bundled with the integration; the MeteoSwiss pictures themselves are proprietary and not used.
+The integration ships eight Lovelace cards in one file, each with a visual editor. The main one is **Swiss Meteo** (`custom:swiss-meteo-card`): the current conditions with a large animated icon and the station values, an hourly chart — temperature line with its uncertainty band, precipitation bars with their 10–90 % range (the chance of rain sets their opacity), the symbols along the top, day boundaries — and the nine-day strip with high, low, precipitation, chance and range. The icons are [Meteocons](https://meteocons.com) by Bas Milius (MIT), bundled with the integration; the MeteoSwiss pictures themselves are proprietary and not used.
 
 The card file is served by the integration, but registering it as a Lovelace resource is left to you — the resource list is part of your dashboard configuration. It is a one-time step:
 
@@ -345,7 +418,7 @@ The card file is served by the integration, but registering it as a Lovelace res
 | URL | `/swiss_meteo_files/swiss-meteo-card.js` |
 | Resource type | JavaScript module |
 
-Then reload the page (Ctrl/Cmd+Shift+R). The *Resources* entry is only shown when **Advanced mode** is enabled in your user profile. Afterwards the card appears in the card picker as **Swiss Meteo**:
+Then reload the page (Ctrl/Cmd+Shift+R). The *Resources* entry is only shown when **Advanced mode** is enabled in your user profile. Afterwards the cards appear in the card picker, the main one as **Swiss Meteo**:
 
 ```yaml
 type: custom:swiss-meteo-card
@@ -362,7 +435,7 @@ size: normal        # or small, large, xl
 animated: true
 ```
 
-With a pollen station configured, the current values carry a **pollen chip**: the day's load class and the species behind it; a click opens the pollen-level sensor. `pollen_entity` names another pollen-level sensor, `show_pollen: false` drops the chip. With official warnings on, the main, forecast and sky cards show a **warning banner** per warning in force or announced (yellow, orange or red; a click opens the warning sensor); `show_warnings: false` drops it. The main card uses the dark blue Swiss Meteo palette by default (`theme: meteo`); `theme: ha` follows your Home Assistant theme instead; every card takes `theme: ha` to follow your Home Assistant theme instead of the Swiss Meteo palette, `theme: glass` for the deep-blue glass look (glowing borders, values and days as tiles, blue temperature line), and `animated: false` for still icons. Five more cards come with the same file, in the look of the MeteoSwiss website:
+With a pollen station configured, the current values carry a **pollen chip**: the day's load class and the species behind it; a click opens the pollen-level sensor. `pollen_entity` names another pollen-level sensor, `show_pollen: false` drops the chip. With official warnings on, the main, forecast and sky cards show a **warning banner** per warning in force or announced (yellow, orange or red; a click opens the warning sensor); `show_warnings: false` drops it. The main card uses the dark blue Swiss Meteo palette by default (`theme: meteo`); every card takes `theme: ha` to follow your Home Assistant theme instead of the Swiss Meteo palette, `theme: glass` for the deep-blue glass look (glowing borders, values and days as tiles, blue temperature line), and `animated: false` for still icons. Seven more cards come with the same file; the daily list and the map follow the look of the MeteoSwiss website:
 
 **Swiss Meteo – forecast** (`custom:swiss-meteo-forecast-card`): the drop-in for Home Assistant's `weather-forecast` card with the same options — current conditions on top and a row of days (symbol, low and high, precipitation) or hours (symbol, temperature, precipitation or chance of rain).
 
@@ -410,6 +483,8 @@ show_marker: true
 show_legend: true
 theme: meteo          # or ha, glass
 ```
+
+![Radar card](docs/card-radar.png)
 
 **Swiss Meteo – daily list** (`custom:swiss-meteo-daily-card`): the nine-day list — weekday, symbol, low and high in boxes, precipitation with its 10–90 % range — with the *Wind* and *Sunshine* toggles that add the day's wind, gusts and sunshine hours to each row. `size: small` tightens the rows for a wall tablet. `theme: meteo` (default) uses the dark blue Swiss Meteo palette, `theme: ha` your Home Assistant theme.
 
@@ -488,9 +563,11 @@ Copy `custom_components/swiss_meteo` into your `custom_components` directory and
 
 ## Setup
 
+![Setup dialog](docs/setup.png)
+
 1. **Settings → Devices & Services → Add Integration → Swiss Meteo.**
 2. Confirm or move the **location** (your Home Assistant location is pre-filled), and choose whether you want the **hourly forecast** (about 0.4 MB per model run, every hour: about 10 MB a day) and the **extended hourly values** (temperature and precipitation uncertainty range, cloud layers, zero-degree level — another 0.8 MB per run, about 20 MB a day). The switches **Official warnings** (the MeteoSwiss warnings via MeteoAlarm, matched to the forecast point) and **Radar nowcast** (rain now, the nearest rain and rain in the next minutes; 8 to 45 MB a day) are on by default; switch them off if you do not need them. The last switch, **Air quality, UV index and pollen forecast from Open-Meteo**, is off by default: it adds modelled values that are not official MeteoSwiss data and sends the coordinates of the forecast point to Open-Meteo once an hour ([details](#optional-air-quality-uv-index-and-pollen-forecast)).
-   Or type a **place name or postal code** instead of moving the marker: the matching forecast points are listed, and the stations are then offered around the one you choose. The name may be the one you know: *Genf*, *Ginevra* or *Geneva* find Genève, *Neuenburg* finds Neuchâtel, *Morat* finds Murten — and accents are optional (*Zurich*, *Zuerich*, *Geneve*).
+   Or type a **place name or postal code** instead of moving the marker: the matching forecast points are listed, and the stations are then offered around the one you choose. The name may be the one you know: *Genf*, *Ginevra* or *Geneva* find Genève, *Neuenburg* finds Neuchâtel, *Morat* finds Murten — and accents are optional (*Zurich*, *Zuerich*, *Geneve*). The search goes over every forecast point, so the mountain points — summits, passes, resorts — are found by name as well; places are listed before stations and mountain points.
 3. Pick the **forecast point** — the five nearest are listed with their distance: postal-code centres, weather stations and mountain points (summits, passes, resorts) — the **weather station** for the live values among the four nearest, optionally a **precipitation station** among the four nearest rain gauges of the MeteoSwiss precipitation network, and the **pollen station** among the three nearest of the 15 MeteoSwiss pollen stations (hourly concentrations of birch, grasses, alder, hazel, beech, ash and oak with the MeteoSwiss load classes; the pollen file is read every 30 minutes, 1 KB). Altitude and exposure matter more than distance: a station on a nearby hill is not your valley. Without a station the current values come from the forecast.
    The rain gauges stand at other places than the weather stations, so in some regions one of them is closer to you. With one chosen, the measured precipitation comes from it; temperature, wind, pressure and all other values still come from the weather station. A gauge is suggested only when it is nearer than the weather station; "–" keeps the precipitation of the weather station.
 4. Done. The **Configure** dialog switches the hourly forecast, the extended values, the official warnings, the radar nowcast and the optional Open-Meteo values on or off, sets the **gust threshold** for "strong wind expected" (30–150 km/h, 60 by default) and lets you pick another weather station or precipitation station (the eight nearest of each are listed) or pollen station, and takes your **own outdoor temperature sensor** for the [local forecast](#local-forecast-corrected-by-your-own-outdoor-sensor); a change reloads the entry, entity ids and history are kept. With another weather station the dialog asks whether the long-term statistics are kept or rewritten from the new station's archive ([details](#station-history)).
@@ -521,16 +598,16 @@ The integration declares **Platinum** on the [Home Assistant integration quality
 
 ## Notes
 
-- **Repairs.** When the forecast could not be read for three refreshes in a row, the weather station's or the precipitation station's values for an hour, the pollen station's values for three refreshes, or — with the option switched on — Open-Meteo for six hours, a notice appears under **Settings → Repairs** that says what happened and what to do; it disappears on its own with the next successful read.
+- **Repairs.** When the forecast could not be read for three refreshes in a row, the weather station's or the precipitation station's values for an hour, the pollen station's values for three refreshes, the warning feed for an hour, the radar frames for half an hour, or — with the option switched on — Open-Meteo for six hours, a notice appears under **Settings → Repairs** that says what happened and what to do; it disappears on its own with the next successful read.
 - The forecast is the one shown in the MeteoSwiss app and on its website for the postal code, updated every hour; the symbol codes (1–42 by day, 101–142 by night) are mapped to Home Assistant conditions and, in the card, to Meteocons.
 - Daily highs, lows and precipitation count the local calendar day; the daily entries also carry the day's maximum wind and gusts, the chance of rain and the sunshine hours. The hourly list starts with the current hour; past hours of the run are dropped.
-- MeteoSwiss has announced a point API for the local forecast (beta by the end of 2026). The file reader is built behind an interface so the integration can switch to it when it is there — entities and ids will not change.
+- MeteoSwiss has announced a point API for the local forecast; its open-data roadmap, as read in December 2026, names a beta by mid-February 2027. The file reader is built behind an interface so the integration can switch to it when it is there — entities and ids will not change.
 - **Official warnings** are not in the MeteoSwiss open-data files; the integration reads them from MeteoAlarm (EUMETNET), where MeteoSwiss publishes them, and matches the warned polygons to the forecast point itself.
 - **Download diagnostics** (entry menu) gives the entry's configuration (place redacted), the parameters read, when they were read and the traffic figures; the coordinates, the altitude, the stations, the place name and the point id are redacted. Measured and forecast values are left out — only whether each one was read is shown — because the public figures of a station or a forecast point would name it; the distance to the nearest rain is left out for the same reason.
 
 ## Disclaimer
 
-This is an independent project and is not affiliated with, endorsed by or supported by the Federal Office of Meteorology and Climatology MeteoSwiss. Data: MeteoSwiss, CC BY 4.0. The optional air quality, UV index and pollen forecast values come from Open-Meteo.com (CAMS model data, CC BY 4.0); they are modelled, not measured, and not official MeteoSwiss data, and this project is not affiliated with Open-Meteo either. The forecast and the measurements are provided as published; the author gives no warranty for their correctness, completeness or availability. Do not rely on this integration for safety-relevant decisions — MeteoSwiss's own warnings and channels remain the authoritative source.
+This is an independent project and is not affiliated with, endorsed by or supported by the Federal Office of Meteorology and Climatology MeteoSwiss. Data: MeteoSwiss, CC BY 4.0. The optional air quality, UV index and pollen forecast values come from Open-Meteo.com (CAMS model data, CC BY 4.0); they are modelled, not measured, and not official MeteoSwiss data, and this project is not affiliated with Open-Meteo either. The forecast and the measurements are provided as published; I give no warranty for their correctness, completeness or availability. Do not rely on this integration for safety-relevant decisions — MeteoSwiss's own warnings and channels remain the authoritative source.
 
 ## License
 
@@ -538,7 +615,7 @@ MIT — see [LICENSE](LICENSE). Third-party notices in [NOTICE.md](NOTICE.md).
 
 ## Related integrations
 
-More Home Assistant integrations from the same author:
+More of my Home Assistant integrations:
 
 - [Swiss Hail Protection](https://github.com/prusuino/ha_swiss_hail_protection) — hail warnings (VKF signal or MeteoSwiss radar) to raise your blinds in time
 - [Swiss Public Alerts](https://github.com/prusuino/ha_swiss_public_alerts) — official Swiss public alerts (Alertswiss) with home-location matching

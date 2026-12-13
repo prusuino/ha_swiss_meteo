@@ -179,25 +179,49 @@
   "triggers": {
     "rain_expected": {
       "name": "Pluie attendue",
-      "description": "Se déclenche lorsque de la pluie est prévue dans l'une des six prochaines heures (au moins 0,1 mm en une heure).",
+      "description": "Se déclenche lorsque de la pluie est prévue dans l'une des six prochaines heures (au moins 0,1 mm en une heure). Avec une fenêtre, une quantité ou une probabilité de pluie saisie : lorsqu'une heure qui les remplit entre dans la prévision pour cette fenêtre et qu'aucune n'y figurait auparavant.",
       "fields": {
         "behavior": {
           "name": "Déclencher quand"
         },
         "for": {
           "name": "Pendant au moins"
+        },
+        "within_hours": {
+          "name": "Dans les prochaines heures",
+          "description": "Le nombre d'heures à venir prises en compte, de 1 à 48. Aucune saisie : six heures."
+        },
+        "min_amount": {
+          "name": "Au moins cette quantité en une heure",
+          "description": "Seule une heure avec au moins cette quantité de précipitations compte. Aucune saisie : 0,1 mm."
+        },
+        "min_probability": {
+          "name": "Au moins cette probabilité de pluie",
+          "description": "Seule une heure avec au moins cette probabilité de pluie compte. Aucun choix : toutes les probabilités. Une heure pour laquelle la prévision ne donne aucune probabilité est jugée sur sa seule quantité."
         }
       }
     },
     "rain_cleared": {
       "name": "Plus de pluie attendue",
-      "description": "Se déclenche lorsque plus aucune pluie n'est prévue pour les six prochaines heures.",
+      "description": "Se déclenche lorsque plus aucune pluie n'est prévue pour les six prochaines heures. Avec une fenêtre, une quantité ou une probabilité de pluie saisie : lorsque plus aucune heure de cette fenêtre ne les remplit.",
       "fields": {
         "behavior": {
           "name": "Déclencher quand"
         },
         "for": {
           "name": "Pendant au moins"
+        },
+        "within_hours": {
+          "name": "Dans les prochaines heures",
+          "description": "Le nombre d'heures à venir prises en compte, de 1 à 48. Aucune saisie : six heures."
+        },
+        "min_amount": {
+          "name": "Au moins cette quantité en une heure",
+          "description": "Seule une heure avec au moins cette quantité de précipitations compte. Aucune saisie : 0,1 mm."
+        },
+        "min_probability": {
+          "name": "Au moins cette probabilité de pluie",
+          "description": "Seule une heure avec au moins cette probabilité de pluie compte. Aucun choix : toutes les probabilités. Une heure pour laquelle la prévision ne donne aucune probabilité est jugée sur sa seule quantité."
         }
       }
     },
@@ -227,25 +251,41 @@
     },
     "warning_issued": {
       "name": "Alerte émise",
-      "description": "Se déclenche lorsqu'une alerte officielle (MétéoSuisse via MeteoAlarm) entre en vigueur pour le point de prévision.",
+      "description": "Se déclenche lorsqu'une alerte officielle (MétéoSuisse via MeteoAlarm) entre en vigueur pour le point de prévision ou pour un autre lieu. Avec un type ou un niveau choisi : lorsqu'une telle alerte entre en vigueur et qu'aucune alerte de ce genre n'était en vigueur auparavant.",
       "fields": {
         "behavior": {
           "name": "Déclencher quand"
         },
         "for": {
           "name": "Pendant au moins"
+        },
+        "warning_type": {
+          "name": "Type d'alerte",
+          "description": "Seules les alertes de ces types comptent. Aucun choix : tous les types."
+        },
+        "minimum_level": {
+          "name": "À partir du niveau",
+          "description": "Seules les alertes de ce niveau ou d'un niveau supérieur comptent. Aucun choix : tous les niveaux."
         }
       }
     },
     "warning_cleared": {
       "name": "Alerte levée",
-      "description": "Se déclenche lorsqu'aucune alerte officielle n'est plus en vigueur pour le point de prévision.",
+      "description": "Se déclenche lorsqu'aucune alerte officielle n'est plus en vigueur pour le point de prévision ou pour un autre lieu. Avec un type ou un niveau choisi : lorsqu'aucune alerte de ce genre n'est plus en vigueur.",
       "fields": {
         "behavior": {
           "name": "Déclencher quand"
         },
         "for": {
           "name": "Pendant au moins"
+        },
+        "warning_type": {
+          "name": "Type d'alerte",
+          "description": "Seules les alertes de ces types comptent. Aucun choix : tous les types."
+        },
+        "minimum_level": {
+          "name": "À partir du niveau",
+          "description": "Seules les alertes de ce niveau ou d'un niveau supérieur comptent. Aucun choix : tous les niveaux."
         }
       }
     },
@@ -337,25 +377,49 @@
   "conditions": {
     "is_rain_expected": {
       "name": "De la pluie est attendue",
-      "description": "Vérifie si de la pluie est prévue dans l'une des six prochaines heures.",
+      "description": "Vérifie si de la pluie est prévue dans l'une des six prochaines heures. Avec une fenêtre, une quantité ou une probabilité de pluie saisie : si une heure de cette fenêtre les remplit.",
       "fields": {
         "behavior": {
           "name": "Condition remplie si"
         },
         "for": {
           "name": "Pendant au moins"
+        },
+        "within_hours": {
+          "name": "Dans les prochaines heures",
+          "description": "Le nombre d'heures à venir prises en compte, de 1 à 48. Aucune saisie : six heures."
+        },
+        "min_amount": {
+          "name": "Au moins cette quantité en une heure",
+          "description": "Seule une heure avec au moins cette quantité de précipitations compte. Aucune saisie : 0,1 mm."
+        },
+        "min_probability": {
+          "name": "Au moins cette probabilité de pluie",
+          "description": "Seule une heure avec au moins cette probabilité de pluie compte. Aucun choix : toutes les probabilités. Une heure pour laquelle la prévision ne donne aucune probabilité est jugée sur sa seule quantité."
         }
       }
     },
     "is_dry": {
       "name": "Aucune pluie n'est attendue",
-      "description": "Vérifie qu'aucune pluie n'est prévue pour les six prochaines heures.",
+      "description": "Vérifie qu'aucune pluie n'est prévue pour les six prochaines heures. Avec une fenêtre, une quantité ou une probabilité de pluie saisie : qu'aucune heure de cette fenêtre ne les remplit.",
       "fields": {
         "behavior": {
           "name": "Condition remplie si"
         },
         "for": {
           "name": "Pendant au moins"
+        },
+        "within_hours": {
+          "name": "Dans les prochaines heures",
+          "description": "Le nombre d'heures à venir prises en compte, de 1 à 48. Aucune saisie : six heures."
+        },
+        "min_amount": {
+          "name": "Au moins cette quantité en une heure",
+          "description": "Seule une heure avec au moins cette quantité de précipitations compte. Aucune saisie : 0,1 mm."
+        },
+        "min_probability": {
+          "name": "Au moins cette probabilité de pluie",
+          "description": "Seule une heure avec au moins cette probabilité de pluie compte. Aucun choix : toutes les probabilités. Une heure pour laquelle la prévision ne donne aucune probabilité est jugée sur sa seule quantité."
         }
       }
     },
@@ -373,13 +437,21 @@
     },
     "is_warning_active": {
       "name": "Une alerte est en vigueur",
-      "description": "Est vraie tant qu'une alerte officielle (MétéoSuisse via MeteoAlarm) est en vigueur pour le point de prévision.",
+      "description": "Est vraie tant qu'une alerte officielle (MétéoSuisse via MeteoAlarm) est en vigueur pour le point de prévision ou pour un autre lieu. Avec un type ou un niveau choisi : tant qu'une telle alerte est en vigueur.",
       "fields": {
         "behavior": {
           "name": "Condition remplie si"
         },
         "for": {
           "name": "Pendant au moins"
+        },
+        "warning_type": {
+          "name": "Type d'alerte",
+          "description": "Seules les alertes de ces types comptent. Aucun choix : tous les types."
+        },
+        "minimum_level": {
+          "name": "À partir du niveau",
+          "description": "Seules les alertes de ce niveau ou d'un niveau supérieur comptent. Aucun choix : tous les niveaux."
         }
       }
     },
@@ -560,6 +632,32 @@
         "sunny": "Ensoleillé",
         "calm": "Calme"
       }
+    },
+    "warning_type": {
+      "options": {
+        "wind": "Vent",
+        "snow_ice": "Neige et verglas",
+        "thunderstorm": "Orages",
+        "fog": "Brouillard",
+        "high_temperature": "Température élevée",
+        "low_temperature": "Température basse",
+        "coastal_event": "Événement côtier",
+        "forest_fire": "Incendie de forêt",
+        "avalanches": "Avalanches",
+        "rain": "Pluie",
+        "flooding": "Crues",
+        "rain_flood": "Pluie et crues",
+        "marine": "Danger en mer",
+        "drought": "Sécheresse",
+        "other": "Autre"
+      }
+    },
+    "warning_level": {
+      "options": {
+        "yellow": "Jaune",
+        "orange": "Orange",
+        "red": "Rouge"
+      }
     }
   },
   "exceptions": {
@@ -710,8 +808,26 @@
       "tomorrow_precipitation": {
         "name": "Précipitations demain"
       },
+      "measured_max_today": {
+        "name": "Maximum mesuré aujourd'hui"
+      },
+      "measured_min_today": {
+        "name": "Minimum mesuré aujourd'hui"
+      },
+      "measured_precipitation_today": {
+        "name": "Précipitations mesurées aujourd'hui"
+      },
+      "measured_sunshine_today": {
+        "name": "Ensoleillement mesuré aujourd'hui"
+      },
+      "measured_max_gust_today": {
+        "name": "Rafale maximale mesurée aujourd'hui"
+      },
       "zero_degree_level": {
         "name": "Isotherme 0 °C"
+      },
+      "zero_degree_level_min_48h": {
+        "name": "Isotherme 0 °C la plus basse 48 h à venir"
       },
       "forecast_run": {
         "name": "Cycle de prévision"
@@ -790,6 +906,28 @@
           "yellow": "Jaune",
           "orange": "Orange",
           "red": "Rouge"
+        },
+        "state_attributes": {
+          "type": {
+            "name": "Type de l'alerte la plus élevée",
+            "state": {
+              "wind": "Vent",
+              "snow_ice": "Neige et verglas",
+              "thunderstorm": "Orages",
+              "fog": "Brouillard",
+              "high_temperature": "Température élevée",
+              "low_temperature": "Température basse",
+              "coastal_event": "Événement côtier",
+              "forest_fire": "Incendie de forêt",
+              "avalanches": "Avalanches",
+              "rain": "Pluie",
+              "flooding": "Crues",
+              "rain_flood": "Pluie et crues",
+              "marine": "Danger en mer",
+              "drought": "Sécheresse",
+              "other": "Autre"
+            }
+          }
         }
       },
       "radar_rain_rate": {

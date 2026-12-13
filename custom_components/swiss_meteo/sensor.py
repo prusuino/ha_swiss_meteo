@@ -1,5 +1,7 @@
 """Sensors: the station's 10-minute values (the precipitation from the
-precipitation station when one is chosen), a few figures from the
+precipitation station when one is chosen), what the stations measured
+since local midnight (high, low, rain, sunshine, strongest gust), a few
+figures from the
 forecast (today's and tomorrow's high, low and precipitation), and
 diagnostics (forecast run, station time, traffic)."""
 from __future__ import annotations
@@ -65,6 +67,8 @@ from .derived import night_minimum
 from .forecast import day_from_hourly, hour_floor, value_at
 from .watch import WatchManager
 from .local import LEAD, READY_AFTER, SCORE_DAYS, TEMPERATURE, LocalCoordinator, LocalData
+from .measured import Extreme, MeasuredToday
+from .ogd import GUST_COLUMN, SUNSHINE_COLUMN, TEMPERATURE_COLUMN
 from .device import device_info, entry_suffix, open_meteo_device_info, place_device_info, station_choice
 from .derived import (
     HDD_BASE,
@@ -73,7 +77,9 @@ from .derived import (
     day_mean,
     day_sum,
     heating_degree_days,
+    ZERO_DEGREE_LEVEL,
     hours_covered,
+    lowest_zero_degree_level,
     next_rain,
     pressure_trend,
     rain_probability,
@@ -139,12 +145,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         entities += [ClimateSensor(hass, entry, data.climate, key) for key in CLIMATE_KEYS]
     if data.precip is not None:
         entities.append(PrecipSensor(hass, entry, data.precip))
+    if data.measured is not None:
+        # the same rule as for the 10-minute values: one sensor for each value
+        # of the stations chosen; what a station does not measure stays unknown
+        entities += [MeasuredTodaySensor(hass, entry, data.measured, key) for key, meta in _MEASURED_META.items() if data.measured.source(meta[0]) is not None]
     for day_key in ("today", "tomorrow"):
         for what in ("max", "min", "precipitation"):
             entities.append(DayValueSensor(hass, entry, data.forecast, day_key, what))
     for key in DERIVED_KEYS:
         if not data.forecast.hourly_enabled and key not in _DAILY_ONLY_KEYS:
             continue
+        if key in _EXTENDED_KEYS and not data.forecast.extended_enabled:
+            continue  # their series is only read with the extended hourly values
         entities.append(DerivedSensor(hass, entry, data.forecast, key))
     if data.fog is not None:
         entities.append(FogSensor(hass, entry, data.fog))
@@ -224,12 +236,100 @@ class PrecipSensor(StationSensor):
         return {"station": self.coordinator.station, "station_name": self._station_name}
 
 
+# key -> (column of the station file, device class, unit, state class)
+_MEASURED_META: dict[str, tuple[str, SensorDeviceClass, str, SensorStateClass]] = {
+    "measured_max_today": (TEMPERATURE_COLUMN, SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, SensorStateClass.MEASUREMENT),
+    "measured_min_today": (TEMPERATURE_COLUMN, SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, SensorStateClass.MEASUREMENT),
+    "measured_precipitation_today": (PRECIP_COLUMN, SensorDeviceClass.PRECIPITATION, UnitOfPrecipitationDepth.MILLIMETERS, SensorStateClass.TOTAL),
+    "measured_sunshine_today": (SUNSHINE_COLUMN, SensorDeviceClass.DURATION, UnitOfTime.MINUTES, SensorStateClass.TOTAL),
+    "measured_max_gust_today": (GUST_COLUMN, SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, SensorStateClass.MEASUREMENT),
+}
+MEASURED_KEYS = tuple(_MEASURED_META)
+
+
+class MeasuredTodaySensor(SensorEntity):
+    """What the station measured since local midnight: the highest and the
+    lowest temperature and the strongest gust (each with the time of the
+    row as the attribute `at`), the rain and the sunshine as sums. Kept
+    from the 10-minute values (see measured.py); unknown until the first
+    value of the day, so a sum of zero means that nothing fell, not that
+    nothing was measured. The sums start anew at local midnight and say so
+    with `last_reset`, as Home Assistant wants it of a total that is not
+    counted up for ever."""
+
+    _attr_has_entity_name = True
+    _attr_attribution = ATTRIBUTION
+    _attr_should_poll = False
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, measured: MeasuredToday, key: str) -> None:
+        self._measured = measured
+        self._key = key
+        self._column, device_class, unit, state_class = _MEASURED_META[key]
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = device_info(hass, entry)
+        self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_{key}"
+        self._attr_device_class = device_class
+        self._attr_native_unit_of_measurement = unit
+        self._attr_state_class = state_class
+        self._attr_suggested_display_precision = 1
+        if device_class is SensorDeviceClass.DURATION:
+            # summed in the station's minutes, shown in hours like the forecast's sunshine
+            self._attr_suggested_unit_of_measurement = UnitOfTime.HOURS
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # after every read of the station, and at midnight when the day starts anew
+        self.async_on_remove(self._measured.async_add_listener(self.async_write_ha_state))
+
+    @property
+    def available(self) -> bool:
+        # like the 10-minute values: not while the station's file is too old
+        source = self._measured.source(self._column)
+        return source is not None and source.last_update_success and source.fresh
+
+    def _extreme(self) -> Extreme | None:
+        if self._key == "measured_min_today":
+            return self._measured.lowest(self._column)
+        return self._measured.highest(self._column)
+
+    @property
+    def native_value(self) -> float | None:
+        if self.state_class == SensorStateClass.TOTAL:
+            total = self._measured.total(self._column)
+            return round(total.value, 1) if total else None
+        extreme = self._extreme()
+        return extreme.value if extreme else None
+
+    @property
+    def last_reset(self) -> datetime | None:
+        return dt_util.start_of_local_day() if self.state_class == SensorStateClass.TOTAL else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        source = self._measured.source(self._column)
+        attrs: dict[str, Any] = {"station": source.station if source else None}
+        if self.state_class == SensorStateClass.TOTAL:
+            total = self._measured.total(self._column)
+            attrs["since"] = dt_util.as_local(total.since).isoformat() if total else None
+            attrs["measurements"] = total.rows if total else 0
+        else:
+            extreme = self._extreme()
+            attrs["at"] = dt_util.as_local(extreme.at).isoformat() if extreme else None
+        return attrs
+
+
 class StationTimeSensor(_Base[StationCoordinator]):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: StationCoordinator) -> None:
         super().__init__(hass, entry, coordinator, "station_time")
+
+    @property
+    def available(self) -> bool:
+        # the first read runs after the setup: no time to tell before it
+        return super().available and self.coordinator.data is not None
 
     @property
     def native_value(self) -> datetime | None:
@@ -283,6 +383,8 @@ _DERIVED_META: dict[str, tuple[SensorDeviceClass | None, str | None, bool]] = {
     "today_max_gust": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
     "tomorrow_max_gust": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
     "max_gust_next_24h": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
+    "zero_degree_level": (SensorDeviceClass.DISTANCE, UnitOfLength.METERS, False),
+    "zero_degree_level_min_48h": (SensorDeviceClass.DISTANCE, UnitOfLength.METERS, False),
 }
 DERIVED_KEYS = tuple(_DERIVED_META)
 # These work without the hourly forecast: from the daily files (mean from
@@ -298,12 +400,18 @@ _DAILY_ONLY_KEYS = (
     "tomorrow_max_gust",
     "max_gust_next_24h",
 )
+# These need a series of the extended hourly values: without that option
+# it is not read, and the sensors are not created.
+_EXTENDED_KEYS = ("zero_degree_level", "zero_degree_level_min_48h")
+# The hours the lowest zero-degree level is looked for in.
+ZERO_DEGREE_HOURS = 48
 
 
 class DerivedSensor(_Base[ForecastCoordinator]):
     """A figure computed from the forecast series: daily mean and heating
     degree days (SIA 381/3, 12/20), global radiation and sunshine sums,
-    the precipitation of the next 24 hours, the next hour with rain."""
+    the precipitation of the next 24 hours, the next hour with rain, and
+    with the extended hourly values the zero-degree level."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator, key: str) -> None:
         super().__init__(hass, entry, coordinator, key)
@@ -316,7 +424,7 @@ class DerivedSensor(_Base[ForecastCoordinator]):
         self._attr_entity_registry_enabled_default = enabled
         if device_class != SensorDeviceClass.TIMESTAMP:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-            self._attr_suggested_display_precision = 0 if key.endswith("_probability") or "max_gust" in key else 1
+            self._attr_suggested_display_precision = 0 if key.endswith("_probability") or "max_gust" in key or key in _EXTENDED_KEYS else 1
 
     def _day(self) -> date:
         day = dt_util.now().date()
@@ -348,6 +456,11 @@ class DerivedSensor(_Base[ForecastCoordinator]):
         if key == "max_gust_next_24h":
             peak = strongest_gust_ahead(snap, 24)
             return peak[1] if peak else None
+        if key == "zero_degree_level":
+            return value_at(snap.hourly.get(ZERO_DEGREE_LEVEL), dt_util.utcnow())
+        if key == "zero_degree_level_min_48h":
+            lowest = lowest_zero_degree_level(snap, ZERO_DEGREE_HOURS)
+            return lowest[1] if lowest else None
         if key == "next_rain":
             hit = next_rain(snap)
             return hit[0] if hit else None
@@ -369,6 +482,9 @@ class DerivedSensor(_Base[ForecastCoordinator]):
         if key == "max_gust_next_24h":
             peak = strongest_gust_ahead(snap, 24)
             return {"at": dt_util.as_local(peak[0]).isoformat() if peak else None}
+        if key == "zero_degree_level_min_48h":
+            lowest = lowest_zero_degree_level(snap, ZERO_DEGREE_HOURS)
+            return {"at": dt_util.as_local(lowest[0]).isoformat() if lowest else None, "hours": ZERO_DEGREE_HOURS}
         if key == "next_rain":
             hit = next_rain(snap)
             if hit is None:
@@ -611,6 +727,11 @@ class FogSensor(_Base[FogCoordinator]):
         super().__init__(hass, entry, coordinator, "fog")
 
     @property
+    def available(self) -> bool:
+        # judged once the station has answered, which is after the setup
+        return super().available and self.coordinator.data is not None
+
+    @property
     def native_value(self) -> str | None:
         return self.coordinator.data.state if self.coordinator.data else None
 
@@ -631,8 +752,9 @@ class FogSensor(_Base[FogCoordinator]):
 
 class WarningLevelSensor(_Base[WarningsCoordinator]):
     """The highest MeteoAlarm colour of the official warnings in force for
-    the forecast point: none, yellow, orange, red. The warnings themselves
-    (in force and announced) are attributes."""
+    the forecast point: none, yellow, orange, red. The type of the most
+    severe warning in force and the warnings themselves (in force and
+    announced) are attributes."""
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = list(WARNING_LEVELS)
@@ -663,7 +785,9 @@ class WarningLevelSensor(_Base[WarningsCoordinator]):
         active = data.active
         upcoming = data.upcoming
         onsets = [w.onset for w in upcoming if w.onset]
+        leading = data.leading()
         return {
+            "type": leading.type_key if leading else None,
             "count": len(active),
             "upcoming": len(upcoming),
             "highest_upcoming": max((w.level for w in upcoming), key=WARNING_LEVELS.index) if upcoming else "none",

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, UTC
 from typing import Any
@@ -64,6 +65,11 @@ TYPES = {
     14: "marine",
     15: "drought",
 }
+OTHER_TYPE = "other"  # an awareness type the list above does not know
+# Every type a warning can carry, as the triggers and the condition offer them.
+TYPE_KEYS = (*TYPES.values(), OTHER_TYPE)
+# The attribute of the "warning active" sensor that tells `WarningsData.by_type`.
+ATTR_ACTIVE_TYPES = "active_types"
 
 
 class WarningsError(Exception):
@@ -135,11 +141,39 @@ class WarningsData:
         active = self.active
         return max((w.level for w in active), key=LEVELS.index) if active else "none"
 
+    def leading(self) -> Warning | None:
+        """The most severe warning in force now; of several of the same
+        colour the one that began first."""
+        now = dt_util.utcnow()
+        active = sorted(self.active, key=lambda w: (-LEVELS.index(w.level), w.onset or now))
+        return active[0] if active else None
+
+    def by_type(self) -> dict[str, str]:
+        """The highest colour in force now for each type of warning."""
+        found: dict[str, str] = {}
+        for warning in self.active:
+            if LEVELS.index(warning.level) > LEVELS.index(found.get(warning.type_key, "none")):
+                found[warning.type_key] = warning.level
+        return found
+
     def as_list(self, brief: bool = False) -> list[dict[str, Any]]:
         """The matching warnings as attributes, in force first, at most ten."""
         now = dt_util.utcnow()
         items = sorted(self.items, key=lambda w: (w.is_upcoming(now), -LEVELS.index(w.level), w.onset or now))
         return [w.as_dict(now, brief) for w in items[:10]]
+
+
+def in_force(by_type: Any, types: Collection[str] = (), minimum: str | None = None) -> bool:
+    """Whether a warning of one of the types (any type when none is named)
+    and of at least the colour `minimum` is among those in force, given as
+    `WarningsData.by_type` tells them."""
+    if not isinstance(by_type, Mapping):
+        return False
+    least = LEVELS.index(minimum) if minimum in LEVELS else 1
+    return any(
+        (not types or type_key in types) and level in LEVELS and LEVELS.index(level) >= least
+        for type_key, level in by_type.items()
+    )
 
 
 # --- parsing ------------------------------------------------------------------
@@ -279,7 +313,7 @@ def parse_warnings(payload: dict[str, Any], lat: float, lon: float, language: st
                 identifier=identifier,
                 level=LEVEL_BY_CODE.get(level_code, "red"),
                 level_code=level_code,
-                type_key=TYPES.get(type_code or -1, "other"),
+                type_key=TYPES.get(type_code or -1, OTHER_TYPE),
                 type_code=type_code,
                 event=str(info.get("event") or "").strip(),
                 headline=str(info.get("headline") or "").strip(),

@@ -2,6 +2,7 @@
 official open data, read sparingly."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime
 from typing import Any
@@ -15,6 +16,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 try:  # Home Assistant 2026.10 and newer validate with probatio
@@ -40,6 +42,7 @@ from .device import entry_suffix, open_meteo_identifier
 from .fog import FogCoordinator
 from .const import CONF_OWN_TEMPERATURE
 from .local import LocalCoordinator, local_store
+from .measured import MeasuredToday, measured_store
 from .watch import MAX_WATCHES, MAX_WINDOW, WatchManager, watch_store
 from .frontend import async_serve_frontend
 from .derived import best_window
@@ -53,6 +56,8 @@ from .radar import RadarCoordinator
 type SwissMeteoConfigEntry = ConfigEntry[EntryData]
 
 _LOGGER = logging.getLogger(__name__)
+
+FIRST_READ_WAIT = 8.0  # seconds the start gives the other feeds to answer before it goes on without them
 
 PLATFORMS = ["weather", "sensor", "binary_sensor", "image", "calendar", "event"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -271,13 +276,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         if forecast.data is not None:
             forecast._account(forecast.data, requests, nbytes)
 
+    first_reads: list[asyncio.Task[None]] = []
+
+    def _read_later(coordinator: DataUpdateCoordinator[Any], not_read: str, then: DataUpdateCoordinator[Any] | None = None) -> None:
+        """Start the first read of a feed that is not the forecast. The feeds
+        are read side by side and the start waits a few seconds for them (see
+        below), so a feed that answers slowly or not at all holds little up. No
+        platform needs a feed's first answer to create its entities; they
+        are unavailable until it arrives. `then` is read after it (it is
+        judged from this feed's values). The task belongs to the entry and
+        ends with it."""
+
+        async def _read() -> None:
+            await coordinator.async_refresh()
+            if not coordinator.last_update_success:
+                _LOGGER.warning("Entry %s: %s", entry_suffix(entry), not_read)
+            if then is not None:
+                await then.async_refresh()
+
+        first_reads.append(entry.async_create_background_task(hass, _read(), f"{coordinator.name} first read"))
+
     station: StationCoordinator | None = None
+    fog: FogCoordinator | None = None
     if entry.options.get(CONF_STATION, entry.data.get(CONF_STATION)):
         station = StationCoordinator(hass, entry, _account)
-        # A station outage must not block the forecast: refresh without raising.
-        await station.async_refresh()
-        if not station.last_update_success:
-            _LOGGER.warning("Entry %s: station %s not readable yet, its sensors start unavailable", entry_suffix(entry), station.station)
+        # judged from the station's values; other stations are read only when it is grey
+        fog = FogCoordinator(hass, entry, station, _account)
+        _read_later(station, f"station {station.station} not readable yet, its sensors start unavailable", then=fog)
 
     climate: ClimateCoordinator | None = None
     if station is not None:
@@ -296,23 +321,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
     precip: PrecipCoordinator | None = None
     if entry.options.get(CONF_PRECIP_STATION, entry.data.get(CONF_PRECIP_STATION)):
         precip = PrecipCoordinator(hass, entry, _account)
-        await precip.async_refresh()
-        if not precip.last_update_success:
-            _LOGGER.warning("Entry %s: precipitation station %s not readable yet, its sensor starts unavailable", entry_suffix(entry), precip.station)
+        _read_later(precip, f"precipitation station {precip.station} not readable yet, its sensor starts unavailable")
 
     pollen: PollenCoordinator | None = None
     if entry.options.get(CONF_POLLEN_STATION, entry.data.get(CONF_POLLEN_STATION)):
         pollen = PollenCoordinator(hass, entry, _account)
-        await pollen.async_refresh()
-        if not pollen.last_update_success:
-            _LOGGER.warning("Entry %s: pollen station %s not readable yet, its sensors start unavailable", entry_suffix(entry), pollen.station)
+        _read_later(pollen, f"pollen station {pollen.station} not readable yet, its sensors start unavailable")
 
     warnings: WarningsCoordinator | None = None
     if entry.options.get(CONF_WARNINGS, entry.data.get(CONF_WARNINGS, True)):
         warnings = WarningsCoordinator(hass, entry, _account)
-        await warnings.async_refresh()
-        if not warnings.last_update_success:
-            _LOGGER.warning("Entry %s: warnings feed not readable yet, the warning entities start unavailable", entry_suffix(entry))
+        _read_later(warnings, "warnings feed not readable yet, the warning entities start unavailable")
 
     radar: RadarCoordinator | None = None
     if entry.options.get(CONF_RADAR, entry.data.get(CONF_RADAR, True)):
@@ -321,16 +340,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         except ValueError:
             _LOGGER.warning("Entry %s: point outside the radar composite, radar disabled", entry_suffix(entry))
         else:
-            await radar.async_refresh()
-            if not radar.last_update_success:
-                _LOGGER.warning("Entry %s: radar not readable yet, its entities start unavailable", entry_suffix(entry))
+            _read_later(radar, "radar not readable yet, its entities start unavailable")
 
     open_meteo: OpenMeteoCoordinator | None = None
     if entry.options.get(CONF_OPEN_METEO, entry.data.get(CONF_OPEN_METEO, False)):
         open_meteo = OpenMeteoCoordinator(hass, entry, _account)
-        await open_meteo.async_refresh()
-        if not open_meteo.last_update_success:
-            _LOGGER.warning("Entry %s: Open-Meteo not readable yet, its sensors start unavailable", entry_suffix(entry))
+        _read_later(open_meteo, "Open-Meteo not readable yet, its sensors start unavailable")
     else:
         # Switched off (again): the separate device goes, and its entities with it.
         devices = dr.async_get(hass)
@@ -342,7 +357,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
     local: LocalCoordinator | None = None
     own_temperature = str(entry.options.get(CONF_OWN_TEMPERATURE, "") or "")
     if own_temperature and forecast.hourly_enabled:
-        # the forecast corrected by the user's own outdoor sensor; reads nothing
+        # the forecast corrected by the user's own outdoor sensor; reads nothing,
+        # so there is nothing to wait for
         local = LocalCoordinator(hass, entry, forecast, own_temperature)
         await local.async_refresh()
         entry.async_on_unload(forecast.async_add_listener(local.async_forecast_updated))
@@ -353,17 +369,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         watches = WatchManager(hass, entry, forecast)
         await watches.async_load()
 
-    fog: FogCoordinator | None = None
-    if station is not None:
-        # judged from the station's values; other stations are read only when it is grey
-        fog = FogCoordinator(hass, entry, station, _account)
-        await fog.async_refresh()
+    measured: MeasuredToday | None = None
+    if station is not None or precip is not None:
+        # the day's highs, lows and sums, kept from the 10-minute values that
+        # are read anyway; reads nothing itself
+        measured = MeasuredToday(hass, entry, station, precip)
+        await measured.async_load()
 
     entry.runtime_data = EntryData(
-        forecast=forecast, station=station, precip=precip, pollen=pollen, warnings=warnings, radar=radar, open_meteo=open_meteo, climate=climate, fog=fog, local=local, watches=watches
+        forecast=forecast,
+        station=station,
+        precip=precip,
+        pollen=pollen,
+        warnings=warnings,
+        radar=radar,
+        open_meteo=open_meteo,
+        climate=climate,
+        fog=fog,
+        local=local,
+        watches=watches,
+        measured=measured,
     )
     await async_serve_frontend(hass)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    if first_reads and FIRST_READ_WAIT > 0:
+        # A feed that answers in its usual time is known before the entities and
+        # the automations start: what is already in force (a warning, rain) is
+        # then no news to the triggers. A feed that takes longer goes on in the
+        # background and its entities start unavailable.
+        await asyncio.wait(first_reads, timeout=FIRST_READ_WAIT)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if watches is not None:
         # only now: a change found at once must reach the event entity
@@ -390,6 +424,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) 
             await entry.runtime_data.local.async_save()
         if entry.runtime_data.watches is not None:
             await entry.runtime_data.watches.async_save()
+        if entry.runtime_data.measured is not None:
+            await entry.runtime_data.measured.async_save()
     return unloaded
 
 
@@ -400,4 +436,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) 
     await climate_store(hass, entry.entry_id).async_remove()
     await local_store(hass, entry.entry_id).async_remove()
     await watch_store(hass, entry.entry_id).async_remove()
+    await measured_store(hass, entry.entry_id).async_remove()
 
