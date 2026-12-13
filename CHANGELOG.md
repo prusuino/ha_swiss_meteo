@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.1 — 2026-12-13
+
+- **Fixed: a trigger with a hold time went silent after a short outage.** With *For* set — rain expected for ten minutes, say — Home Assistant drops the running wait as soon as the sensor loses its value. When MeteoSwiss could not be reached for a moment during that wait and the same state came back, the trigger never fired. The wait now starts again when the state is back; a wait that had already run out does not fire a second time.
+- **The label of the rain scale in the hourly chart keeps clear of the temperature values.** It stands on the side, and if need be a little higher or lower, where the temperature line and its values leave the most room.
+
 ## 1.15.0 — 2026-12-13
 
 - **New: rain triggers and conditions with a window, an amount and a chance of rain of your own.** The triggers **Rain expected** and **Rain no longer expected** and the conditions **Rain is expected** and **No rain is expected** take three options, all optional: how many hours to look ahead (1 to 48), how much an hour must bring (in mm, the amount of one hour as before) and the chance of rain that hour must have (in percent). With one of them set they judge the hourly forecast themselves instead of following the six hours of the rain sensor, again with every forecast run and as the hours pass — so one automation can react to rain in the next two hours and another to 2 mm or more that are likely within a day. Without the options they behave as before. Nothing more is read for it: the rain sensor tells the hours as the new attribute `hours_ahead`, which is left out of the recorder. Where a forecast run gives no chance of rain for an hour, that hour is judged by its amount alone. The options need the hourly forecast, like the sensor itself.

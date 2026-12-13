@@ -19,7 +19,7 @@
  * Served by the integration at /swiss_meteo_files/swiss-meteo-card.js.
  */
 
-const CARD_VERSION = "1.15.0";
+const CARD_VERSION = "1.15.1";
 const ICON_BASE = "/swiss_meteo_files/icons/";
 
 const LABELS = {
@@ -471,12 +471,30 @@ class SwissMeteoCard extends HTMLElement {
       if (d.getHours() === 0 && i > 0) parts.push(`<line class="dayline" x1="${x(i) - plotW / n / 2}" x2="${x(i) - plotW / n / 2}" y1="${padT - 10}" y2="${padT + plotH}" />`);
     });
     // precipitation scale on the right
-    // it stands on the side where the temperature line is further away
+    // it stands on the side, and if need be a little higher or lower, where
+    // the temperature line and its values leave the most room
     const py = padT + plotH - barH(pmax) - 8;
-    const edge = Math.max(1, Math.round(n / 8));
-    const clear = (part) => Math.min(...part.map((r) => (r.temperature != null ? Math.abs(y(r.temperature) - (py - 10)) : Infinity)));
-    const left = clear(rows.slice(0, edge)) > clear(rows.slice(-edge));
-    parts.push(`<text class="plabel" x="${left ? 4 : W - 4}" y="${py}"${left ? ' style="text-anchor: start"' : ""}>${fmt(pmax, pmax < 2 ? 1 : 0)} mm</text>`);
+    const step = n > 36 ? 6 : 3;
+    const edge = Math.max(1, Math.ceil(70 / (plotW / n)));
+    const room = (from, yy) => {
+      let least = Infinity;
+      for (let i = from; i < from + edge && i < n; i++) {
+        const t = rows[i] && rows[i].temperature;
+        if (t == null) continue;
+        const spans = [[y(t) - 6, y(t) + 6]];
+        if (i % step === 0) spans.push([y(t) - 46, y(t) - 12]);
+        for (const [a, b] of spans) least = Math.min(least, Math.max(0, a - (yy + 4), yy - 22 - b));
+      }
+      return least;
+    };
+    let best = null;
+    for (const dy of [0, -14, 14, -28, 28]) {
+      for (const left of [false, true]) {
+        const score = Math.min(40, room(left ? 0 : Math.max(0, n - edge), py + dy)) - Math.abs(dy) * 0.5;
+        if (!best || score > best.score) best = { score, left, dy };
+      }
+    }
+    parts.push(`<text class="plabel" x="${best.left ? 4 : W - 4}" y="${py + best.dy}"${best.left ? ' style="text-anchor: start"' : ""}>${fmt(pmax, pmax < 2 ? 1 : 0)} mm</text>`);
     return `<div class="hourly"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${parts.join("")}</svg></div>`;
   }
 

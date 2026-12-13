@@ -4,11 +4,13 @@ MeteoSwiss cannot be reached still fires, what was already on does not fire
 a second time, and "cleared" needs something that was on before."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
 from custom_components.swiss_meteo.const import DOMAIN
 
@@ -105,3 +107,67 @@ async def test_new_forecast(hass: HomeAssistant, enable_custom_integrations) -> 
     assert len(calls) == 1
     await _play(hass, run, "timestamp", "unavailable", "2026-11-23T15:00:00+00:00")  # a newer run after the outage
     assert len(calls) == 2
+
+
+async def _held(hass: HomeAssistant, name: str, entity_id: str, minutes: int) -> list:
+    calls = async_mock_service(hass, "test", name)
+    assert await async_setup_component(hass, "automation", {"automation": {
+        "alias": name, "trigger": {"trigger": f"swiss_meteo.{name}", "target": {"entity_id": entity_id},
+                                   "options": {"for": {"minutes": minutes}}},
+        "action": {"action": f"test.{name}"},
+    }})
+    await hass.async_block_till_done()
+    assert hass.states.get(f"automation.{name}") is not None, "the automation was rejected"
+    return calls
+
+
+async def _wait(hass: HomeAssistant, freezer, minutes: float) -> None:
+    freezer.tick(timedelta(minutes=minutes))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_a_gap_during_the_hold_time_starts_the_wait_again(hass: HomeAssistant, enable_custom_integrations, freezer) -> None:
+    entity = _entity(hass, "binary_sensor", "moisture", "_rain_expected")
+    await _play(hass, entity, "moisture", "off")
+    calls = await _held(hass, "rain_expected", entity, 10)
+    await _play(hass, entity, "moisture", "on")
+    await _wait(hass, freezer, 4)
+    await _play(hass, entity, "moisture", "unavailable")  # the core drops the wait here
+    await _wait(hass, freezer, 1)
+    await _play(hass, entity, "moisture", "on")
+    await _wait(hass, freezer, 9)
+    assert len(calls) == 0  # ten minutes from the return, not from the first "on"
+    await _wait(hass, freezer, 2)
+    assert len(calls) == 1
+    # a second gap inside the new wait starts it once more
+    await _play(hass, entity, "moisture", "off", "on")
+    await _wait(hass, freezer, 3)
+    await _play(hass, entity, "moisture", "unavailable", "on")
+    await _wait(hass, freezer, 3)
+    await _play(hass, entity, "moisture", "unavailable", "on")
+    await _wait(hass, freezer, 11)
+    assert len(calls) == 2
+
+
+async def test_a_gap_after_the_hold_time_does_not_fire_again(hass: HomeAssistant, enable_custom_integrations, freezer) -> None:
+    entity = _entity(hass, "binary_sensor", "moisture", "_rain_expected")
+    await _play(hass, entity, "moisture", "off")
+    calls = await _held(hass, "rain_expected", entity, 10)
+    await _play(hass, entity, "moisture", "on")
+    await _wait(hass, freezer, 11)
+    assert len(calls) == 1
+    await _play(hass, entity, "moisture", "unavailable")
+    await _wait(hass, freezer, 1)
+    await _play(hass, entity, "moisture", "on")
+    await _wait(hass, freezer, 30)
+    assert len(calls) == 1
+
+
+async def test_already_on_at_the_start_stays_quiet_after_a_gap(hass: HomeAssistant, enable_custom_integrations, freezer) -> None:
+    entity = _entity(hass, "binary_sensor", "moisture", "_rain_expected")
+    await _play(hass, entity, "moisture", "on")
+    calls = await _held(hass, "rain_expected", entity, 10)
+    await _play(hass, entity, "moisture", "unavailable", "on")
+    await _wait(hass, freezer, 30)
+    assert len(calls) == 0

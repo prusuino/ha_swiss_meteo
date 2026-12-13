@@ -11,6 +11,7 @@ version the module still imports, but offers no triggers.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from homeassistant.components.binary_sensor import (
@@ -76,6 +77,12 @@ else:
         value and only then is_valid_transition, so the states are
         remembered there - as the value the trigger tracks, which for the
         warning triggers can be told by the attributes.
+
+        With a hold time (`for:`) the core drops the running wait as soon as
+        the entity loses its value. When the same state is back after the
+        gap, the wait would never start again and the trigger would stay
+        silent. So a wait that was cut short by the gap starts anew with
+        the return of the state; one that had already run out is left alone.
         """
 
         _excluded_from_states: ClassVar[frozenset[str]] = frozenset()
@@ -85,6 +92,9 @@ else:
             super().__init__(hass, config)
             self._last_state: dict[str, str] = {}
             self._previous_state: dict[str, str | None] = {}
+            # since when each entity has shown its tracked value, as far as
+            # the change was seen here: the start of a possible wait
+            self._since: dict[str, datetime] = {}
 
         def entity_filter(self, entities: set[str]) -> set[str]:
             # Start from what the entities show now, so that a gap right
@@ -97,8 +107,12 @@ else:
             return kept
 
         def is_valid_state(self, state: State, report_not_triggered: NotTriggeredReasonReporter) -> bool:
-            self._previous_state[state.entity_id] = self._last_state.get(state.entity_id)
-            self._last_state[state.entity_id] = self._get_tracked_value(state)
+            known = self._last_state.get(state.entity_id)
+            value = self._get_tracked_value(state)
+            if value != known:
+                self._since[state.entity_id] = state.last_updated
+            self._previous_state[state.entity_id] = known
+            self._last_state[state.entity_id] = value
             return super().is_valid_state(state, report_not_triggered)
 
         def is_valid_transition(self, from_state: State, to_state: State) -> bool:
@@ -107,7 +121,18 @@ else:
             before = self._previous_state.get(to_state.entity_id)
             if before is None:
                 return self._fire_without_history
-            return before not in self._to_states
+            if before not in self._to_states:
+                return True
+            return self._wait_was_cut(from_state, to_state)
+
+        def _wait_was_cut(self, gap: State, back: State) -> bool:
+            """Whether the gap began while the hold time was still running."""
+            duration: timedelta | None = getattr(self, "_duration", None)
+            since = self._since.get(back.entity_id)
+            if not duration or since is None or gap.last_changed >= since + duration:
+                return False
+            self._since[back.entity_id] = back.last_updated
+            return True
 
     class _RainTrigger(_AcrossGaps):
         """Common part of the two triggers on the forecast's rain.
