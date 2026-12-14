@@ -80,6 +80,8 @@ from .derived import (
     ZERO_DEGREE_LEVEL,
     hours_covered,
     lowest_zero_degree_level,
+    SNOW_WINDOW_HOURS,
+    snow_ahead,
     next_rain,
     pressure_trend,
     rain_probability,
@@ -378,6 +380,7 @@ _DERIVED_META: dict[str, tuple[SensorDeviceClass | None, str | None, bool]] = {
     "sunshine_tomorrow": (SensorDeviceClass.DURATION, UnitOfTime.HOURS, True),
     "precipitation_next_24h": (SensorDeviceClass.PRECIPITATION, UnitOfPrecipitationDepth.MILLIMETERS, True),
     "next_rain": (SensorDeviceClass.TIMESTAMP, None, True),
+    "snow_next_24h": (SensorDeviceClass.PRECIPITATION, UnitOfPrecipitationDepth.MILLIMETERS, True),
     "today_precipitation_probability": (None, PERCENTAGE, True),
     "tomorrow_precipitation_probability": (None, PERCENTAGE, True),
     "today_max_gust": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
@@ -448,6 +451,9 @@ class DerivedSensor(_Base[ForecastCoordinator]):
             return round(total / 60, 1) if total is not None else None
         if key == "precipitation_next_24h":
             return window_sum(snap.hourly.get("rre150h0"), 24)
+        if key == "snow_next_24h":
+            snow = snow_ahead(snap)
+            return snow["snow_mm"] if snow else None
         if key.endswith("_probability"):
             return rain_probability(snap, self._day())
         if key.endswith("_max_gust"):
@@ -485,6 +491,16 @@ class DerivedSensor(_Base[ForecastCoordinator]):
         if key == "zero_degree_level_min_48h":
             lowest = lowest_zero_degree_level(snap, ZERO_DEGREE_HOURS)
             return {"at": dt_util.as_local(lowest[0]).isoformat() if lowest else None, "hours": ZERO_DEGREE_HOURS}
+        if key == "snow_next_24h":
+            snow = snow_ahead(snap)
+            if snow is None:
+                return {}
+            return {
+                "hours": SNOW_WINDOW_HOURS,
+                "mixed_precipitation": snow["sleet_mm"],
+                "snow_hours": snow["snow_hours"],
+                "first_snow": dt_util.as_local(snow["first"]).isoformat() if snow["first"] else None,
+            }
         if key == "next_rain":
             hit = next_rain(snap)
             if hit is None:

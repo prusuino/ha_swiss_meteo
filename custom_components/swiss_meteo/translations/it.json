@@ -349,6 +349,30 @@
         }
       }
     },
+    "snow_expected": {
+      "name": "Neve prevista",
+      "description": "Si attiva quando MeteoSvizzera indica neve per una delle prossime 24 ore.",
+      "fields": {
+        "behavior": {
+          "name": "Attiva quando"
+        },
+        "for": {
+          "name": "Per almeno"
+        }
+      }
+    },
+    "snow_cleared": {
+      "name": "Neve non più prevista",
+      "description": "Si attiva quando MeteoSvizzera non indica più neve per le prossime 24 ore.",
+      "fields": {
+        "behavior": {
+          "name": "Attiva quando"
+        },
+        "for": {
+          "name": "Per almeno"
+        }
+      }
+    },
     "fog_formed": {
       "name": "Nebbia formata",
       "description": "Si attiva quando il sensore della nebbia rileva nebbia o nebbia alta alla stazione.",
@@ -494,6 +518,18 @@
     "is_strong_wind_expected": {
       "name": "È previsto vento forte",
       "description": "È vera finché nelle prossime sei ore sono previste raffiche pari o superiori alla soglia impostata.",
+      "fields": {
+        "behavior": {
+          "name": "Condizione soddisfatta se"
+        },
+        "for": {
+          "name": "Per almeno"
+        }
+      }
+    },
+    "is_snow_expected": {
+      "name": "È prevista neve",
+      "description": "È vera finché MeteoSvizzera indica neve per una delle prossime 24 ore.",
       "fields": {
         "behavior": {
           "name": "Condizione soddisfatta se"
@@ -865,6 +901,9 @@
       "precipitation_next_24h": {
         "name": "Precipitazioni prossime 24 h"
       },
+      "snow_next_24h": {
+        "name": "Neve prossime 24 h"
+      },
       "next_rain": {
         "name": "Prossima pioggia"
       },
@@ -1085,6 +1124,9 @@
       },
       "strong_wind_expected": {
         "name": "Vento forte previsto"
+      },
+      "snow_expected": {
+        "name": "Neve prevista"
       },
       "rain_approaching": {
         "name": "Pioggia in arrivo"

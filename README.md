@@ -20,7 +20,7 @@ The official MeteoSwiss weather for your place in Home Assistant: forecast, meas
 - **Rain radar** with a nowcast: raining now, the minutes until rain arrives, and the loop on a card
 - **Pollen**: seven species measured at the nearest MeteoSwiss pollen station
 - **Eight cards** for your dashboard, with animated icons and a visual editor
-- **For automations**: 13 triggers, 9 conditions and 8 blueprints, no templates needed
+- **For automations**: 15 triggers, 10 conditions and 8 blueprints, no templates needed
 
 ![Main card](docs/card-main.png)
 
@@ -34,7 +34,7 @@ The official MeteoSwiss weather for your place in Home Assistant: forecast, meas
 
 - **Everything official, in one device**: the MeteoSwiss local forecast, the live values of a SwissMetNet station, the official warnings and the pollen counts — all from open data, read by one integration.
 - **Reads sparingly, and says what it reads**: a forecast file is 30 to 34 MB for all of Switzerland; range requests fetch only the rows of your point, so the hourly forecast costs about 10 MB a day. A traffic sensor shows what the entry transferred since midnight ([the measured figures](https://github.com/prusuino/ha_swiss_meteo#background)).
-- **Built for the automation editor**: 13 triggers and 9 conditions for rain, frost, strong wind, fog, warnings and new forecast runs, plus eight blueprints — no templates needed ([the full list](https://github.com/prusuino/ha_swiss_meteo#triggers-and-conditions-in-the-automation-editor)).
+- **Built for the automation editor**: 15 triggers and 10 conditions for rain, snow, frost, strong wind, fog, warnings and new forecast runs, plus eight blueprints — no templates needed ([the full list](https://github.com/prusuino/ha_swiss_meteo#triggers-and-conditions-in-the-automation-editor)).
 - **Figures for heating and solar**: heating degree days, daily mean temperature, global radiation and sunshine sums for today and tomorrow, as sensors.
 - **Everyday answers without templates**: laundry weather, frozen windscreen tomorrow morning, cool night after a hot day, watering needed, a good day to mow — plus what the air feels like and where the pressure is going.
 - **Fog and low stratus from the stations**: whether your station sits in the fog or under low stratus, and between which heights the grey ends — estimated from the sunshine of the stations around and above it.
@@ -112,6 +112,7 @@ The integration also remembers where the rows of your point stood, so the next m
 | `sensor.swiss_meteo_<id>_radiation_today` / `_tomorrow` | Global radiation sum of the day in kWh/m², from the hourly forecast — tomorrow's figure is the one for PV planning; today's covers the hours still in the run. |
 | `sensor.swiss_meteo_<id>_sunshine_today` / `_tomorrow` | Sunshine hours of the day. |
 | `sensor.swiss_meteo_<id>_precipitation_next_24h` | Precipitation of the coming 24 hours. |
+| `sensor.swiss_meteo_<id>_snow_next_24h` | The part of that precipitation MeteoSwiss shows as snow, in mm of water (as a rough guide, 1 mm is about 1 cm of fresh powder and less of wet snow). An hour counts as snow when its weather symbol shows snow; the temperature is not consulted. Attributes: `mixed_precipitation` (the hours shown as sleet, not counted as snow), `snow_hours`, `first_snow`. |
 | `sensor.swiss_meteo_<id>_next_rain` | The first coming hour with rain (0.1 mm or more), as a timestamp, with the amount and the hours until then as attributes. |
 | `sensor.swiss_meteo_<id>_today_precipitation_probability` / `_tomorrow_precipitation_probability` | The highest chance of rain of the day's hours, in percent. |
 | `sensor.swiss_meteo_<id>_today_max_gust` / `_tomorrow_max_gust` | The strongest gust still to come today (hours that have passed do not count) and tomorrow's strongest, in km/h, with the hour as the attribute `at`. |
@@ -120,6 +121,7 @@ The integration also remembers where the rows of your point stood, so the next m
 | `sensor.swiss_meteo_<id>_zero_degree_level_min_48h` | The lowest zero-degree level of the next 48 hours, with the hour it is reached as the attribute `at`. Only with the **extended hourly values** switched on; disabled by default. |
 | `binary_sensor.swiss_meteo_<id>_rain_expected` | On when rain is forecast for one of the next six hours. Attributes: next rain, amount in 6 and 24 hours, and `hours_ahead` — amount and chance of rain for the running hour and the 48 after it, which the rain triggers and conditions judge a [window of their own](https://github.com/prusuino/ha_swiss_meteo#rain-by-window-amount-and-chance) by (not recorded). |
 | `binary_sensor.swiss_meteo_<id>_strong_wind_expected` | On when the hourly forecast has gusts at or above your threshold (60 km/h by default, set in the Configure dialog) within the next six hours; the peak and its hour as attributes. For blinds and awnings. |
+| `binary_sensor.swiss_meteo_<id>_snow_expected` | On when MeteoSwiss shows snow for one of the next 24 hours, with at least 0.1 mm of precipitation in that hour; sleet does not turn it on. The amount, the first and the last hour of snow as attributes. Whether snow or rain falls near 0 °C is the least certain part of any forecast: take it as what MeteoSwiss expects, not as a promise. |
 | `binary_sensor.swiss_meteo_<id>_frost_tonight` | On when the forecast drops to 0 °C or below before 09:00 the next morning, with the minimum and its hour. |
 | `binary_sensor.swiss_meteo_<id>_laundry_weather` | On while today still has four dry hours in a row between 08:00 and 20:00: no precipitation, at most a 30 % chance of rain and 5 °C or more. Attributes: the window and its length. |
 | `binary_sensor.swiss_meteo_<id>_frozen_windscreen` | On when the forecast is at 1 °C or below between 04:00 and 08:00 of the coming morning — ice on the windscreen is likely (glass cools below the air temperature). With the minimum and its hour. |
@@ -241,13 +243,14 @@ On Home Assistant 2026.10 or newer the integration adds its own entries to the a
 | **Rain approaching** | the radar shows rain reaching the point within about 30 minutes, or rain has started |
 | **Rain started** / **Rain stopped** | the radar shows rain at the point / no longer |
 | **Strong wind expected** / **no longer expected** | gusts at or above your threshold are forecast for the next six hours / not any more |
+| **Snow expected** / **no longer expected** | MeteoSwiss shows snow for one of the next 24 hours / not any more |
 | **Fog formed** / **Fog cleared** | the fog sensor finds fog or low stratus at the station / neither any more |
 
 ![The triggers in the automation editor](docs/automation-triggers.png)
 
 **After an outage.** Home Assistant ignores a change that comes out of "unavailable", which is what an entity shows while MeteoSwiss cannot be reached. These triggers compare with the state before the outage instead: what began in the meantime still fires, and what was already there does not fire a second time; the "cleared", "stopped" and "no longer expected" triggers fire only when their sensor was on before.
 
-On 2026.11 or newer there are also the conditions **Rain is expected**, **No rain is expected**, **Frost is expected tonight**, **A warning is in force**, **It is raining**, **It is not raining**, **Rain is approaching**, **Strong wind is expected** and **Fog or low stratus**. **Rain is expected** and **No rain is expected** take the same window, amount and chance of rain as the two rain triggers, **A warning is in force** the type and level of the warning triggers. Each trigger and condition targets the integration's own entities (pick an entity, a device or an area); the usual *for* duration and *trigger when* / *condition passes if* options apply.
+On 2026.11 or newer there are also the conditions **Rain is expected**, **No rain is expected**, **Frost is expected tonight**, **A warning is in force**, **It is raining**, **It is not raining**, **Rain is approaching**, **Strong wind is expected**, **Snow is expected** and **Fog or low stratus**. **Rain is expected** and **No rain is expected** take the same window, amount and chance of rain as the two rain triggers, **A warning is in force** the type and level of the warning triggers. Each trigger and condition targets the integration's own entities (pick an entity, a device or an area); the usual *for* duration and *trigger when* / *condition passes if* options apply.
 
 ```yaml
 triggers:

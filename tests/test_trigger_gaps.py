@@ -19,6 +19,7 @@ ANNOUNCING = {
     "warning_issued": ("binary_sensor", "safety", "_warning_active"),
     "strong_wind_expected": ("binary_sensor", "safety", "_strong_wind_expected"),
     "rain_expected": ("binary_sensor", "moisture", "_rain_expected"),
+    "snow_expected": ("binary_sensor", "moisture", "_snow_expected"),
     "rain_starting": ("binary_sensor", "moisture", "_rain_approaching"),
     "rain_started": ("binary_sensor", "moisture", "_raining"),
     "frost_expected": ("binary_sensor", "cold", "_frost_expected"),
@@ -27,6 +28,7 @@ CLEARING = {
     "warning_cleared": ("binary_sensor", "safety", "_warning_active"),
     "strong_wind_cleared": ("binary_sensor", "safety", "_strong_wind_expected"),
     "rain_cleared": ("binary_sensor", "moisture", "_rain_expected"),
+    "snow_cleared": ("binary_sensor", "moisture", "_snow_expected"),
     "rain_stopped": ("binary_sensor", "moisture", "_raining"),
 }
 

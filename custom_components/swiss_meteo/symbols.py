@@ -143,6 +143,25 @@ def condition_for(code: float | int | None, daytime: bool | None = None) -> str 
     return entry[0] if entry else None
 
 
+# What falls, by the condition a symbol stands for. MeteoSwiss decides
+# between rain, sleet and snow when it draws the symbol; nothing here
+# second-guesses that from the temperature.
+_KINDS = {
+    _SNOWY: "snow",
+    _SLEET: "sleet",
+    _RAINY: "rain",
+    _POURING: "rain",
+    _STORM: "rain",
+}
+
+
+def precipitation_kind(code: float | int | None) -> str | None:
+    """"snow", "sleet" or "rain" for a symbol that shows precipitation,
+    None for a dry one and for a code that is not known."""
+    condition = condition_for(code)
+    return _KINDS.get(condition) if condition else None
+
+
 def meaning_for(code: float | int | None) -> str | None:
     try:
         entry = SYMBOLS.get(int(code)) if code is not None else None

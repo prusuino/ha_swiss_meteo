@@ -144,6 +144,14 @@ strong_wind_cleared:
   fields: *trigger_common_fields
   target: *warning_target
 
+snow_expected:
+  fields: *trigger_common_fields
+  target: *rain_target
+
+snow_cleared:
+  fields: *trigger_common_fields
+  target: *rain_target
+
 .fog_target: &fog_target
   entity:
     - integration: swiss_meteo

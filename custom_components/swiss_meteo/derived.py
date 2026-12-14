@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 
 from .coordinator import ForecastSnapshot, Series
 from .forecast import daily_values, day_from_hourly, hour_floor, value_at
+from .symbols import precipitation_kind
 
 # Heating degree days after SIA 381/3 (the Swiss standard): a day counts
 # when its mean is below 12 °C, and contributes 20 °C minus the mean.
@@ -28,6 +29,10 @@ RAIN_WINDOW_HOURS = 6
 # each hour after it.
 RAIN_HOURS_AHEAD = 48
 ATTR_RAIN_HOURS = "hours_ahead"
+# "Snow expected" looks this many hours ahead, and an hour counts once the
+# forecast has at least this much precipitation for it under a snow symbol.
+SNOW_WINDOW_HOURS = 24
+SNOW_THRESHOLD_MM = 0.1
 # The hourly series of the zero-degree level, one of the extended values.
 ZERO_DEGREE_LEVEL = "zprfr0hs"
 # "Tonight" ends at this local hour of the next morning.
@@ -251,6 +256,52 @@ def strongest_gust_ahead(snap: ForecastSnapshot, hours: int) -> tuple[datetime, 
         if v is not None and start <= ts < end and (best is None or v > best[1]):
             best = (ts, v)
     return best
+
+
+def snow_ahead(snap: ForecastSnapshot, hours: int = SNOW_WINDOW_HOURS) -> dict[str, Any] | None:
+    """The snow of the coming `hours` hours, by MeteoSwiss's own symbols.
+
+    An hour counts as snow when its weather symbol shows snow; its
+    precipitation is then the hour's snow, in mm of water. Hours whose
+    symbol shows sleet (rain and snow mixed) are told apart and not counted
+    as snow. The temperature is not consulted: at the same 0.5 °C the
+    forecast has snow in one valley and sleet in the next, and which it is
+    has been decided by MeteoSwiss in the symbol.
+
+    None without the symbols or the precipitation of the window (the hourly
+    forecast switched off, or a run without those files)."""
+    symbols = snap.hourly.get("jww003i0")
+    amounts = snap.hourly.get("rre150h0")
+    if not symbols or not amounts:
+        return None
+    start = hour_floor(dt_util.utcnow())
+    end = start + timedelta(hours=hours)
+    kinds = {ts: precipitation_kind(code) for ts, code in symbols if start <= ts < end}
+    if not kinds:
+        return None
+    snow = sleet = 0.0
+    snow_hours = 0
+    first: datetime | None = None
+    last: datetime | None = None
+    for ts, amount in amounts:
+        if amount is None or not start <= ts < end:
+            continue
+        kind = kinds.get(ts)
+        if kind == "sleet":
+            sleet += amount
+        elif kind == "snow":
+            snow += amount
+            if amount >= SNOW_THRESHOLD_MM:
+                snow_hours += 1
+                first = first or ts
+                last = ts
+    return {
+        "snow_mm": round(snow, 1),
+        "sleet_mm": round(sleet, 1),
+        "snow_hours": snow_hours,
+        "first": first,
+        "last": last,
+    }
 
 
 def lowest_zero_degree_level(snap: ForecastSnapshot, hours: int) -> tuple[datetime, float] | None:

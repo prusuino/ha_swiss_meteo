@@ -130,6 +130,14 @@ is_strong_wind_expected:
         domain: binary_sensor
         device_class: safety
 
+is_snow_expected:
+  fields: *condition_common_fields
+  target:
+    entity:
+      - integration: swiss_meteo
+        domain: binary_sensor
+        device_class: moisture
+
 is_foggy:
   fields: *condition_common_fields
   target:

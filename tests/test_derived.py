@@ -17,8 +17,10 @@ from custom_components.swiss_meteo.derived import (
     max_gust,
     next_rain,
     night_minimum,
+    snow_ahead,
     window_sum,
 )
+from custom_components.swiss_meteo.symbols import precipitation_kind
 from custom_components.swiss_meteo.forecast import (
     cloud_coverage,
     daily_forecast,
@@ -278,3 +280,53 @@ def test_days_are_completed_without_the_hourly_forecast() -> None:
     (today,) = daily_forecast(snap)
     assert today["precipitation_probability"] == 80.0 and "native_wind_speed" not in today
 
+
+# --- snow ---------------------------------------------------------------------
+
+
+def test_what_falls_is_read_from_the_symbol() -> None:
+    assert precipitation_kind(22) == "snow" and precipitation_kind(116.0) == "snow"
+    assert precipitation_kind(15) == "sleet" and precipitation_kind(121) == "sleet"
+    assert precipitation_kind(20) == "rain" and precipitation_kind(24) == "rain"
+    # dry symbols, dry thunder, codes MeteoSwiss does not have, and no code
+    for code in (1, 35, 12, 999, None, "x"):
+        assert precipitation_kind(code) is None, code
+
+
+@freeze_time(NOW)
+def test_snow_is_what_meteoswiss_shows_as_snow() -> None:
+    snap = ForecastSnapshot(
+        hourly={
+            # dry, snow, sleet, rain, snow (night code), snow showers, dry
+            "jww003i0": _hourly([1.0, 16.0, 15.0, 14.0, 116.0, 8.0, 1.0]),
+            "rre150h0": _hourly([0.0, 0.6, 0.8, 1.0, 0.4, 0.0, 0.3]),
+            # the thermometer would say otherwise: above zero where it snows,
+            # frost where it rains
+            "tre200h0": _hourly([3.0, 2.0, -1.0, -2.0, 1.5, 0.0, 0.0]),
+        }
+    )
+    assert snow_ahead(snap) == {
+        "snow_mm": 1.0,
+        "sleet_mm": 0.8,
+        # the snow showers without an amount are no hour of snow
+        "snow_hours": 2,
+        "first": HOUR + timedelta(hours=1),
+        "last": HOUR + timedelta(hours=4),
+    }
+    # a shorter window ends before the second hour of snow
+    near = snow_ahead(snap, 3)
+    assert (near["snow_mm"], near["snow_hours"], near["last"]) == (0.6, 1, HOUR + timedelta(hours=1))
+
+
+@freeze_time(NOW)
+def test_no_snow_to_tell_without_symbols_or_amounts() -> None:
+    assert snow_ahead(ForecastSnapshot()) is None
+    assert snow_ahead(ForecastSnapshot(hourly={"rre150h0": _hourly([1.0])})) is None
+    assert snow_ahead(ForecastSnapshot(hourly={"jww003i0": _hourly([16.0])})) is None
+    # a run that ended before now has no hour in the window
+    past = HOUR - timedelta(hours=6)
+    old = ForecastSnapshot(hourly={"jww003i0": _hourly([16.0], start=past), "rre150h0": _hourly([1.0], start=past)})
+    assert snow_ahead(old) is None
+    # hours without an amount are left out, a dry window has no first hour
+    quiet = snow_ahead(ForecastSnapshot(hourly={"jww003i0": _hourly([16.0, 1.0]), "rre150h0": _hourly([None, 0.0])}))
+    assert quiet == {"snow_mm": 0.0, "sleet_mm": 0.0, "snow_hours": 0, "first": None, "last": None}

@@ -1,7 +1,7 @@
 """Triggers for Swiss Meteo in the automation editor: rain expected, dry
 again (within the sensor's six hours, or within the hours, from the amount
-and from the chance of rain named in the options), frost tonight, new
-forecast run, official warning issued or cleared (of any kind, or of the
+and from the chance of rain named in the options), frost tonight, snow
+expected or no longer, new forecast run, official warning issued or cleared (of any kind, or of the
 types and from the level named in the options), fog formed or cleared. Each targets the integration's own
 entities; a target that expands to other entities (an area, say) is
 narrowed to the ones this integration created.
@@ -274,6 +274,25 @@ else:
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_strong_wind_expected")
 
+    class _SnowExpected(_AcrossGaps):
+        """MeteoSwiss shows snow for one of the next 24 hours."""
+
+        _domain_specs = RAIN_SPECS
+        _to_states = {STATE_ON}
+        _fire_without_history = True
+
+        def entity_filter(self, entities: set[str]) -> set[str]:
+            return _own_entities(self._hass, super().entity_filter(entities), "_snow_expected")
+
+    class _SnowCleared(_AcrossGaps):
+        """No snow expected any more."""
+
+        _domain_specs = RAIN_SPECS
+        _to_states = {STATE_OFF}
+
+        def entity_filter(self, entities: set[str]) -> set[str]:
+            return _own_entities(self._hass, super().entity_filter(entities), "_snow_expected")
+
     class _FogFormed(_AcrossGaps):
         """Fog or low stratus at the station: the fog sensor leaves "none"."""
 
@@ -333,6 +352,8 @@ else:
         "rain_stopped": _RainStopped,
         "strong_wind_expected": _StrongWindExpected,
         "strong_wind_cleared": _StrongWindCleared,
+        "snow_expected": _SnowExpected,
+        "snow_cleared": _SnowCleared,
         "fog_formed": _FogFormed,
         "fog_cleared": _FogCleared,
     }

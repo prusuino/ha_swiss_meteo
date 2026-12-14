@@ -35,6 +35,8 @@ from .derived import (
     ATTR_RAIN_HOURS,
     RAIN_THRESHOLD_MM,
     RAIN_WINDOW_HOURS,
+    SNOW_THRESHOLD_MM,
+    SNOW_WINDOW_HOURS,
     WATERING_HOURS,
     WATERING_MAX_RAIN,
     WATERING_MIN_HIGH,
@@ -47,6 +49,7 @@ from .derived import (
     next_rain,
     night_minimum,
     rain_hours,
+    snow_ahead,
     todays_high,
     window_sum,
 )
@@ -66,7 +69,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     data: EntryData = entry.runtime_data
     entities: list[BinarySensorEntity] = []
     if data.forecast.hourly_enabled:
-        entities += [RainExpectedSensor(hass, entry, data.forecast), FrostTonightSensor(hass, entry, data.forecast), StrongWindExpectedSensor(hass, entry, data.forecast)]
+        entities += [RainExpectedSensor(hass, entry, data.forecast), FrostTonightSensor(hass, entry, data.forecast), StrongWindExpectedSensor(hass, entry, data.forecast), SnowExpectedSensor(hass, entry, data.forecast)]
         entities += [cls(hass, entry, data.forecast) for cls in (LaundryWeatherSensor, FrozenWindscreenSensor, CoolNightSensor, WateringNeededSensor)]
         entities.append(MowingWeatherSensor(hass, entry, data.forecast, data.precip or data.station))
     if data.local is not None:
@@ -210,6 +213,44 @@ class StrongWindExpectedSensor(_Base):
             "max_gust": peak[1] if peak else None,
             "max_gust_at": peak[0].isoformat() if peak else None,
         }
+
+
+class SnowExpectedSensor(_Base):
+    """On when MeteoSwiss shows snow for one of the next 24 hours, with at
+    least 0.1 mm of precipitation in that hour. Whether it is snow is read
+    from the weather symbol of the hour, not worked out from the
+    temperature; an hour of sleet does not turn the sensor on."""
+
+    _attr_device_class = BinarySensorDeviceClass.MOISTURE
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator) -> None:
+        super().__init__(hass, entry, coordinator, "snow_expected")
+
+    @property
+    def is_on(self) -> bool | None:
+        snap = self.coordinator.data
+        if snap is None:
+            return None
+        snow = snow_ahead(snap)
+        if snow is None:
+            return None
+        return snow["first"] is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        snap = self.coordinator.data
+        snow = snow_ahead(snap) if snap is not None else None
+        attrs: dict[str, Any] = {"window_hours": SNOW_WINDOW_HOURS, "threshold_mm": SNOW_THRESHOLD_MM}
+        if snow is None:
+            return attrs
+        attrs["snow_next_24h"] = snow["snow_mm"]
+        attrs["mixed_precipitation_next_24h"] = snow["sleet_mm"]
+        attrs["snow_hours"] = snow["snow_hours"]
+        if snow["first"] is not None:
+            attrs["next_snow"] = dt_util.as_local(snow["first"]).isoformat()
+            attrs["hours_until_snow"] = max(0, round((snow["first"] - dt_util.utcnow()).total_seconds() / 3600))
+            attrs["last_snow"] = dt_util.as_local(snow["last"]).isoformat()
+        return attrs
 
 
 class WarningActiveSensor(CoordinatorEntity[WarningsCoordinator], BinarySensorEntity):

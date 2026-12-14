@@ -349,6 +349,30 @@
         }
       }
     },
+    "snow_expected": {
+      "name": "Snow expected",
+      "description": "Triggers when MeteoSwiss shows snow for one of the next 24 hours.",
+      "fields": {
+        "behavior": {
+          "name": "Trigger when"
+        },
+        "for": {
+          "name": "For at least"
+        }
+      }
+    },
+    "snow_cleared": {
+      "name": "Snow no longer expected",
+      "description": "Triggers when MeteoSwiss shows no snow for the next 24 hours any more.",
+      "fields": {
+        "behavior": {
+          "name": "Trigger when"
+        },
+        "for": {
+          "name": "For at least"
+        }
+      }
+    },
     "fog_formed": {
       "name": "Fog formed",
       "description": "Triggers when the fog sensor finds fog or low stratus at the station.",
@@ -494,6 +518,18 @@
     "is_strong_wind_expected": {
       "name": "Strong wind is expected",
       "description": "Passes while gusts at or above the configured threshold are forecast for the next six hours.",
+      "fields": {
+        "behavior": {
+          "name": "Condition passes if"
+        },
+        "for": {
+          "name": "For at least"
+        }
+      }
+    },
+    "is_snow_expected": {
+      "name": "Snow is expected",
+      "description": "Passes while MeteoSwiss shows snow for one of the next 24 hours.",
       "fields": {
         "behavior": {
           "name": "Condition passes if"
@@ -865,6 +901,9 @@
       "precipitation_next_24h": {
         "name": "Precipitation Next 24 h"
       },
+      "snow_next_24h": {
+        "name": "Snow Next 24 h"
+      },
       "next_rain": {
         "name": "Next Rain"
       },
@@ -1085,6 +1124,9 @@
       },
       "strong_wind_expected": {
         "name": "Strong Wind Expected"
+      },
+      "snow_expected": {
+        "name": "Snow Expected"
       },
       "rain_approaching": {
         "name": "Rain Approaching"

@@ -25,6 +25,8 @@ TRIGGER_ENTITY = {
     "warning_cleared": ("binary_sensor", "warning_active"),
     "strong_wind_expected": ("binary_sensor", "strong_wind_expected"),
     "strong_wind_cleared": ("binary_sensor", "strong_wind_expected"),
+    "snow_expected": ("binary_sensor", "snow_expected"),
+    "snow_cleared": ("binary_sensor", "snow_expected"),
     "new_forecast": ("sensor", "forecast_run"),
     "fog_formed": ("sensor", "fog"),
     "fog_cleared": ("sensor", "fog"),
@@ -39,6 +41,7 @@ CONDITION_ENTITY = {
     "is_frost_expected": ("binary_sensor", "frost_tonight"),
     "is_warning_active": ("binary_sensor", "warning_active"),
     "is_strong_wind_expected": ("binary_sensor", "strong_wind_expected"),
+    "is_snow_expected": ("binary_sensor", "snow_expected"),
     "is_foggy": ("sensor", "fog"),
 }
 

@@ -14,6 +14,7 @@ from custom_components.swiss_meteo.binary_sensor import (
     RainApproachingSensor,
     RainExpectedSensor,
     RainingSensor,
+    SnowExpectedSensor,
     StrongWindExpectedSensor,
     WarningActiveSensor,
 )
@@ -121,9 +122,41 @@ async def test_hours_without_values(hass: HomeAssistant, setup_integration) -> N
     assert (wind.extra_state_attributes["max_gust"], wind.extra_state_attributes["max_gust_at"]) == (None, None)
 
 
+async def test_snow_expected_follows_the_symbol(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    fake_forecast[1].side_effect = forecast_with({"jww003i0": {5: 16.0, 6: 15.0}, "rre150h0": {5: 1.2, 6: 0.7}})
+    await setup_integration()
+    assert state(hass, "snow_expected") == "on"
+    snow = attributes(hass, "snow_expected")
+    assert (snow["window_hours"], snow["threshold_mm"]) == (24, 0.1)
+    assert (snow["snow_next_24h"], snow["mixed_precipitation_next_24h"], snow["snow_hours"]) == (1.2, 0.7, 1)
+    assert snow["next_snow"] == snow["last_snow"] == "2026-11-08T15:00:00+01:00"
+    assert snow["hours_until_snow"] in (3, 4)
+    assert snow["device_class"] == "moisture"
+
+
+async def test_sleet_and_cold_rain_are_not_snow(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    # sleet in one hour, rain at -2 °C in another: neither is snow to MeteoSwiss
+    fake_forecast[1].side_effect = forecast_with({"jww003i0": {5: 15.0, 6: 14.0}, "rre150h0": {5: 1.2, 6: 0.5}, "tre200h0": {5: -2.0, 6: -2.0}})
+    await setup_integration()
+    assert state(hass, "snow_expected") == "off"
+    snow = attributes(hass, "snow_expected")
+    assert (snow["snow_next_24h"], snow["mixed_precipitation_next_24h"], snow["snow_hours"]) == (0.0, 1.2, 0)
+    assert "next_snow" not in snow
+
+
+async def test_snow_expected_without_the_symbols(hass: HomeAssistant, setup_integration) -> None:
+    entry = await setup_integration()
+    forecast = entry.runtime_data.forecast
+    # a run whose symbol file could not be read: nothing says what falls
+    del forecast.data.hourly["jww003i0"]
+    snow = SnowExpectedSensor(hass, entry, forecast)
+    assert snow.is_on is None
+    assert snow.extra_state_attributes == {"window_hours": 24, "threshold_mm": 0.1}
+
+
 async def test_daily_files_alone_have_no_hourly_sensors(hass: HomeAssistant, setup_integration) -> None:
     await setup_integration(hourly=False)
-    for key in ("rain_expected", "frost_tonight", "strong_wind_expected", "warning_active", "raining"):
+    for key in ("rain_expected", "frost_tonight", "strong_wind_expected", "snow_expected", "warning_active", "raining"):
         assert hass.states.get(entity("binary_sensor", key)) is None, key
 
 

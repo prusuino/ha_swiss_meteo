@@ -349,6 +349,30 @@
         }
       }
     },
+    "snow_expected": {
+      "name": "Neige attendue",
+      "description": "Se déclenche lorsque MétéoSuisse indique de la neige pour l'une des 24 prochaines heures.",
+      "fields": {
+        "behavior": {
+          "name": "Déclencher quand"
+        },
+        "for": {
+          "name": "Pendant au moins"
+        }
+      }
+    },
+    "snow_cleared": {
+      "name": "Plus de neige attendue",
+      "description": "Se déclenche lorsque MétéoSuisse n'indique plus de neige pour les 24 prochaines heures.",
+      "fields": {
+        "behavior": {
+          "name": "Déclencher quand"
+        },
+        "for": {
+          "name": "Pendant au moins"
+        }
+      }
+    },
     "fog_formed": {
       "name": "Brouillard formé",
       "description": "Se déclenche lorsque le capteur de brouillard constate du brouillard ou du stratus bas à la station.",
@@ -494,6 +518,18 @@
     "is_strong_wind_expected": {
       "name": "Du vent fort est attendu",
       "description": "Est vraie tant que des rafales au moins égales au seuil configuré sont prévues pour les six prochaines heures.",
+      "fields": {
+        "behavior": {
+          "name": "Condition remplie si"
+        },
+        "for": {
+          "name": "Pendant au moins"
+        }
+      }
+    },
+    "is_snow_expected": {
+      "name": "De la neige est attendue",
+      "description": "Est vraie tant que MétéoSuisse indique de la neige pour l'une des 24 prochaines heures.",
       "fields": {
         "behavior": {
           "name": "Condition remplie si"
@@ -865,6 +901,9 @@
       "precipitation_next_24h": {
         "name": "Précipitations 24 h à venir"
       },
+      "snow_next_24h": {
+        "name": "Neige 24 h à venir"
+      },
       "next_rain": {
         "name": "Prochaine pluie"
       },
@@ -1085,6 +1124,9 @@
       },
       "strong_wind_expected": {
         "name": "Vent fort attendu"
+      },
+      "snow_expected": {
+        "name": "Neige attendue"
       },
       "rain_approaching": {
         "name": "Pluie en approche"

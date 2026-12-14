@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.16.0 — 2026-12-14
+
+- **New: snow in the forecast.** *Snow Expected* turns on when MeteoSwiss shows snow for one of the next 24 hours, and *Snow Next 24 h* tells how much of the coming precipitation falls as snow, in mm of water. Whether an hour brings snow, sleet or rain is read from the weather symbol MeteoSwiss publishes for it, not worked out from the temperature: in the forecast the same half degree above zero is snow in one valley and sleet in the next. Sleet is told apart as an attribute and not counted as snow. For automations there are the triggers *Snow expected* and *Snow no longer expected* and the condition *Snow is expected*. The amount is given as water, not as a snow depth in centimetres: how much a millimetre piles up depends on how wet the snow is, and that the forecast does not tell. No new source is read; all of it needs the hourly forecast.
+
 ## 1.15.1 — 2026-12-13
 
 - **Fixed: a trigger with a hold time went silent after a short outage.** With *For* set — rain expected for ten minutes, say — Home Assistant drops the running wait as soon as the sensor loses its value. When MeteoSwiss could not be reached for a moment during that wait and the same state came back, the trigger never fired. The wait now starts again when the state is back; a wait that had already run out does not fire a second time.

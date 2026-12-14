@@ -190,6 +190,18 @@ async def test_next_rain(hass: HomeAssistant, setup_integration, fake_forecast) 
     assert rain["precipitation_mm"] == 1.2
     assert rain["hours_until"] in (3, 4)  # three and a half hours from now
     assert state(hass, "precipitation_next_24h") == "1.6"
+    # rain by its symbol: none of it is snow
+    assert state(hass, "snow_next_24h") == "0.0"
+
+
+async def test_snow_next_24_hours(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    fake_forecast[1].side_effect = forecast_with({"jww003i0": {5: 22.0, 6: 22.0, 9: 21.0}, "rre150h0": {5: 1.2, 6: 0.8, 9: 0.4}})
+    await setup_everything(hass, setup_integration)
+    assert state(hass, "snow_next_24h") == "2.0"
+    snow = attributes(hass, "snow_next_24h")
+    assert (snow["hours"], snow["mixed_precipitation"], snow["snow_hours"]) == (24, 0.4, 2)
+    assert snow["first_snow"] == "2026-11-08T15:00:00+01:00"
+    assert (snow["device_class"], snow["unit_of_measurement"]) == ("precipitation", "mm")
 
 
 async def test_daily_files_alone(hass: HomeAssistant, setup_integration) -> None:
@@ -199,7 +211,7 @@ async def test_daily_files_alone(hass: HomeAssistant, setup_integration) -> None
     assert state(hass, "tomorrow_mean") == "7.0"
     assert state(hass, "heating_degree_days_today") == "14.0"
     assert state(hass, "heating_degree_days_tomorrow") == "13.0"
-    for key in ("radiation_today", "sunshine_tomorrow", "precipitation_next_24h", "next_rain"):
+    for key in ("radiation_today", "sunshine_tomorrow", "precipitation_next_24h", "snow_next_24h", "next_rain"):
         assert hass.states.get(entity("sensor", key)) is None, key
     assert attributes(hass, "forecast_run")["parameters_hourly"] == []
 

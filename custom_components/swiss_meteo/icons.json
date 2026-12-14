@@ -82,6 +82,9 @@
       "precipitation_next_24h": {
         "default": "mdi:weather-pouring"
       },
+      "snow_next_24h": {
+        "default": "mdi:weather-snowy-heavy"
+      },
       "next_rain": {
         "default": "mdi:weather-rainy"
       },
@@ -282,6 +285,9 @@
       "strong_wind_expected": {
         "default": "mdi:weather-windy"
       },
+      "snow_expected": {
+        "default": "mdi:weather-snowy"
+      },
       "warning_active": {
         "default": "mdi:alert-outline"
       },
@@ -355,6 +361,12 @@
     "strong_wind_cleared": {
       "trigger": "mdi:weather-windy-variant"
     },
+    "snow_expected": {
+      "trigger": "mdi:weather-snowy"
+    },
+    "snow_cleared": {
+      "trigger": "mdi:weather-partly-cloudy"
+    },
     "fog_formed": {
       "trigger": "mdi:weather-fog"
     },
@@ -386,6 +398,9 @@
     },
     "is_strong_wind_expected": {
       "condition": "mdi:weather-windy"
+    },
+    "is_snow_expected": {
+      "condition": "mdi:weather-snowy"
     },
     "is_foggy": {
       "condition": "mdi:weather-fog"

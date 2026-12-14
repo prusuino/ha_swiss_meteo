@@ -1,6 +1,6 @@
 """Conditions for Swiss Meteo in the automation editor: rain expected or
 not within the next hours (the sensor's six, or the hours, the amount and
-the chance of rain named in the options), frost expected tonight, an
+the chance of rain named in the options), frost expected tonight, snow expected, an
 official warning in force (of any kind, or of the types and from the level named in the
 options). As with the triggers, a target that expands to other entities is
 narrowed to the ones this integration created.
@@ -155,6 +155,13 @@ else:
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities), "_strong_wind_expected")
 
+    class _IsSnowExpected(EntityStateConditionBase):
+        _domain_specs = RAIN_SPECS
+        _states = {STATE_ON}
+
+        def entity_filter(self, entities: set[str]) -> set[str]:
+            return _own_entities(self._hass, super().entity_filter(entities), "_snow_expected")
+
     class _IsFoggy(EntityStateConditionBase):
         _domain_specs = FOG_SPECS
         _states = {"fog", "low_stratus"}
@@ -171,6 +178,7 @@ else:
         "is_not_raining": _IsNotRaining,
         "is_rain_approaching": _IsRainApproaching,
         "is_strong_wind_expected": _IsStrongWindExpected,
+        "is_snow_expected": _IsSnowExpected,
         "is_foggy": _IsFoggy,
     }
 
