@@ -19,7 +19,7 @@ from .test_config_flow import BERN, POINTS, SAENTIS, ZURICH, fake_lists  # noqa:
 
 FLOW = "custom_components.swiss_meteo.config_flow."
 BERN_LAENGGASSE = Point(point_type=2, point_id=301200, name="Bern", postal_code="3012", station_abbr="BER", height=560.0, lat=46.9550, lon=7.4330)
-SWITCHES = {"hourly": True, "extended": False, "warnings": True, "radar": True}
+SWITCHES = {"hourly": True, "extended": False, "warnings": True, "radar": True, "radar_web": False}
 OPTIONS = {**SWITCHES, "gust_threshold": 70, "open_meteo": False}
 
 
@@ -220,7 +220,7 @@ async def test_options_form(hass: HomeAssistant, enable_custom_integrations, fak
     assert hass.data[DATA_PENDING_REWRITE] == {entry.entry_id: 10}
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
-        "hourly": False, "extended": False, "warnings": True, "radar": True, "open_meteo": True, "gust_threshold": 55.0, "own_temperature": "",
+        "hourly": False, "extended": False, "warnings": True, "radar": True, "radar_web": False, "open_meteo": True, "gust_threshold": 55.0, "own_temperature": "",
         "station": "BER", "station_name": "Bern / Zollikofen", "precip_station": "", "precip_station_name": "",
         "pollen_station": "PBE", "pollen_station_name": "Bern",
     }

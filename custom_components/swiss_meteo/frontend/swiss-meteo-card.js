@@ -19,7 +19,7 @@
  * Served by the integration at /swiss_meteo_files/swiss-meteo-card.js.
  */
 
-const CARD_VERSION = "1.16.0";
+const CARD_VERSION = "1.17.0";
 const ICON_BASE = "/swiss_meteo_files/icons/";
 
 const LABELS = {
@@ -45,6 +45,12 @@ const LABELS = {
   dry_near: { de: "trocken, Regen in {km} km", en: "dry, rain {km} km away", fr: "sec, pluie à {km} km", it: "asciutto, pioggia a {km} km" },
   dry: { de: "trocken, kein Regen im Umkreis", en: "dry, no rain within 60 km", fr: "sec, pas de pluie à 60 km", it: "asciutto, nessuna pioggia entro 60 km" },
   estimate: { de: "Schätzung", en: "estimate", fr: "estimation", it: "stima" },
+  radar_source_web: { de: "Radar: MeteoSchweiz · Vorhersage: MeteoSchweiz-Website (INCA), keine offenen Daten", en: "Radar: MeteoSwiss · forecast: MeteoSwiss website (INCA), not open data", fr: "Radar : MétéoSuisse · prévision : site de MétéoSuisse (INCA), pas de données ouvertes", it: "Radar: MeteoSvizzera · previsione: sito di MeteoSvizzera (INCA), non dati aperti" },
+  radar_forecast: { de: "Prognose", en: "forecast", fr: "prévision", it: "previsione" },
+  type_snow: { de: "Schnee", en: "Snow", fr: "Neige", it: "Neve" },
+  type_snowrain: { de: "Schneeregen", en: "Sleet", fr: "Pluie et neige", it: "Pioggia mista a neve" },
+  type_freezingrain: { de: "Eisregen", en: "Freezing rain", fr: "Pluie verglaçante", it: "Pioggia gelata" },
+  lightning: { de: "Blitz", en: "Lightning", fr: "Éclair", it: "Fulmine" },
   radar_newest: { de: "Radarbild", en: "Radar image", fr: "Image radar", it: "Immagine radar" },
   radar_off: { de: "Radar ist für diesen Eintrag ausgeschaltet", en: "Radar is switched off for this entry", fr: "Le radar est désactivé pour cette entrée", it: "Il radar è disattivato per questa voce" },
   radar_source: { de: "Radar: MeteoSchweiz · Vorhersage = Schätzung aus der Zugrichtung", en: "Radar: MeteoSwiss · forecast = estimate from the motion", fr: "Radar : MétéoSuisse · prévision = estimation d'après le déplacement", it: "Radar: MeteoSvizzera · previsione = stima dal movimento" },
@@ -707,7 +713,9 @@ const LIST_EDITOR_LABELS = {
   show_warnings: EDITOR_LABELS.show_warnings,
   size: EDITOR_LABELS.size,
   past_minutes: { de: "Rückblick", en: "Look back", fr: "Rétrospective", it: "Retrospettiva" },
-  forecast_minutes: { de: "Vorhersage (Schätzung)", en: "Forecast (estimate)", fr: "Prévision (estimation)", it: "Previsione (stima)" },
+  forecast_minutes: { de: "Vorhersage (über 3 h nur mit der Website-Vorhersage)", en: "Forecast (beyond 3 h only with the website forecast)", fr: "Prévision (au-delà de 3 h seulement avec la prévision du site)", it: "Previsione (oltre 3 h solo con la previsione del sito)" },
+  show_precipitation_type: { de: "Schnee, Schneeregen, Eisregen (Website-Vorhersage)", en: "Snow, sleet, freezing rain (website forecast)", fr: "Neige, pluie et neige, pluie verglaçante (prévision du site)", it: "Neve, pioggia mista a neve, pioggia gelata (previsione del sito)" },
+  show_lightning: { de: "Blitze (Website-Vorhersage)", en: "Lightning (website forecast)", fr: "Éclairs (prévision du site)", it: "Fulmini (previsione del sito)" },
   speed: { de: "Bildwechsel (ms)", en: "Frame interval (ms)", fr: "Intervalle (ms)", it: "Intervallo (ms)" },
   show_outline: { de: "Landesgrenze und Seen (ohne Hintergrundkarte)", en: "Border and lakes (without background map)", fr: "Frontière et lacs (sans fond de carte)", it: "Confine e laghi (senza mappa di sfondo)" },
   show_marker: { de: "Ortsmarker", en: "Place marker", fr: "Marqueur du lieu", it: "Marcatore della località" },
@@ -1717,7 +1725,7 @@ class SwissMeteoRadarCard extends HTMLElement {
   }
   setConfig(config) {
     if (!config || !config.entity) throw new Error("entity is required");
-    this._config = { past_minutes: 120, forecast_minutes: 60, speed: 400, basemap: "grey", radius_km: 100, show_outline: true, show_marker: true, show_legend: true, theme: "meteo", ...config };
+    this._config = { past_minutes: 120, forecast_minutes: 60, speed: 400, basemap: "grey", radius_km: 100, show_outline: true, show_marker: true, show_legend: true, show_precipitation_type: true, show_lightning: true, theme: "meteo", ...config };
     this._r = ZOOM_RADII.includes(Number(this._config.radius_km)) ? Number(this._config.radius_km) : 100;
     this._base = null;
     this._baseKey = "";
@@ -1738,7 +1746,7 @@ class SwissMeteoRadarCard extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     if (first) this._render();
-    if (!this._loading && Date.now() - this._lastLoad > 4.5 * 60 * 1000) this._load();
+    if (!this._loading && !document.hidden && Date.now() - this._lastLoad > 4.5 * 60 * 1000) this._load();
   }
   connectedCallback() {
     if (this._frames.length) this._startLoop();
@@ -1750,15 +1758,27 @@ class SwissMeteoRadarCard extends HTMLElement {
     if (!this._hass || !this._hass.callWS) return;
     this._loading = true;
     try {
-      const res = await this._hass.callWS({ type: "swiss_meteo/radar_frames", entity_id: this._config.entity });
-      this._meta = res;
-      const newest = res.newest ? new Date(res.newest).getTime() : 0;
       const past = Number(this._config.past_minutes) || 120;
       const fc = Number(this._config.forecast_minutes) || 0;
+      const res = await this._hass.callWS({
+        type: "swiss_meteo/radar_frames",
+        entity_id: this._config.entity,
+        forecast_minutes: Math.min(Math.max(fc, 0), 1440),
+        types: this._config.show_precipitation_type !== false,
+        lightning: this._config.show_lightning !== false,
+      });
+      this._meta = res;
+      const newest = res.newest ? new Date(res.newest).getTime() : 0;
       this._frames = (res.frames || []).filter((f) => (f.kind === "past" ? newest - new Date(f.ts).getTime() <= past * 60000 : f.offset_min <= fc));
       this._imgs = this._frames.map((f) => {
         const im = new Image();
         im.src = "data:image/png;base64," + f.png;
+        return im;
+      });
+      this._timgs = this._frames.map((f) => {
+        if (!f.type_png) return null;
+        const im = new Image();
+        im.src = "data:image/png;base64," + f.type_png;
         return im;
       });
       const lastPast = this._frames.map((f) => f.kind).lastIndexOf("past");
@@ -1941,7 +1961,17 @@ class SwissMeteoRadarCard extends HTMLElement {
     }
     const lv = this._meta.levels;
     const pal = this._meta.palette;
-    el.innerHTML = lv.map((b, i) => `<span class="lg"><i style="background:rgb(${pal[i + 1].join(",")})"></i>${b < 1 ? b.toFixed(1) : b}</span>`).join("") + `<span class="lgu">mm/h</span>`;
+    let html = lv.map((b, i) => `<span class="lg"><i style="background:rgb(${pal[i + 1].join(",")})"></i>${b < 1 ? b.toFixed(1) : b}</span>`).join("") + `<span class="lgu">mm/h</span>`;
+    const web = this._meta.source === "website";
+    if (web && this._config.show_precipitation_type !== false && this._frames.some((f) => f.type_png)) {
+      html += (this._meta.types || []).map((name, i) => `<span class="lg"><i style="background:rgb(${this._meta.type_palette[i + 1].join(",")})"></i>${esc(L(this._hass, "type_" + name))}</span>`).join("");
+    }
+    if (this._meta.website && this._config.show_lightning !== false && this._frames.some((f) => f.strikes)) {
+      html += `<span class="lg"><i class="bolt"></i>${esc(L(this._hass, "lightning"))}</span>`;
+    }
+    el.innerHTML = html;
+    const foot = this.shadowRoot.querySelector(".foot");
+    if (foot) foot.textContent = L(this._hass, web ? "radar_source_web" : "radar_source");
   }
   _draw() {
     const root = this.shadowRoot;
@@ -1972,10 +2002,36 @@ class SwissMeteoRadarCard extends HTMLElement {
     const m = this._meta;
     if (im && im.complete) ctx.drawImage(im, m.center.col + 0.5 - v.r, m.center.row + 0.5 - v.r, v.w, v.w, 0, 0, 804, 804);
     else im.onload = () => this._draw();
+    // where the precipitation falls as snow, sleet or freezing rain (website forecast)
+    const tim = this._timgs ? this._timgs[this._idx] : null;
+    if (tim && this._config.show_precipitation_type !== false) {
+      ctx.globalAlpha = 0.6;
+      if (tim.complete) ctx.drawImage(tim, m.center.col + 0.5 - v.r, m.center.row + 0.5 - v.r, v.w, v.w, 0, 0, 804, 804);
+      else tim.onload = () => this._draw();
+    }
     ctx.globalAlpha = 1;
+    if (f.strikes && this._config.show_lightning !== false) {
+      const s = 804 / v.w;
+      ctx.fillStyle = "#ffe84a";
+      ctx.strokeStyle = "#3a2a00";
+      ctx.lineWidth = 1.5;
+      for (const [col, row] of f.strikes) {
+        const x = (col - (m.center.col + 0.5 - v.r)) * s;
+        const y = (row - (m.center.row + 0.5 - v.r)) * s;
+        if (x < 0 || y < 0 || x > 804 || y > 804) continue;
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y - 9); ctx.lineTo(x - 5, y + 1); ctx.lineTo(x - 1, y + 1); ctx.lineTo(x - 3, y + 9); ctx.lineTo(x + 5, y - 2); ctx.lineTo(x + 1, y - 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
     const l = lang(this._hass);
-    const when = new Date(f.ts).toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit" });
-    lab.textContent = f.kind === "forecast" ? `${when} · +${f.offset_min} min · ${L(this._hass, "estimate")}` : when;
+    const stamp0 = new Date(f.ts);
+    const dayNote = stamp0.toDateString() !== new Date().toDateString() ? stamp0.toLocaleDateString(l, { weekday: "short" }) + " " : "";
+    const when = dayNote + stamp0.toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit" });
+    const ahead = f.offset_min >= 120 ? `${Math.round(f.offset_min / 6) / 10} h` : `${f.offset_min} min`;
+    lab.textContent = f.kind === "forecast" ? `${when} · +${ahead} · ${f.official ? L(this._hass, "radar_forecast") : L(this._hass, "estimate")}` : when;
     lab.classList.toggle("fc", f.kind === "forecast");
     pos.max = String(this._frames.length - 1);
     pos.value = String(this._idx);
@@ -2019,6 +2075,7 @@ class SwissMeteoRadarCard extends HTMLElement {
       .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 0.75em; color: var(--sm-dim); align-items: center; }
       .lg { display: inline-flex; align-items: center; gap: 3px; }
       .lg i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+      .lg i.bolt { width: 8px; height: 12px; border-radius: 0; background: #ffe84a; clip-path: polygon(60% 0, 0 55%, 40% 55%, 20% 100%, 100% 40%, 55% 40%); }
       .foot { font-size: 0.72em; color: var(--sm-dim); margin-top: 6px; text-align: right; }
     </style>`;
   }
@@ -2026,18 +2083,20 @@ class SwissMeteoRadarCard extends HTMLElement {
 customElements.define("swiss-meteo-radar-card", SwissMeteoRadarCard);
 
 class SwissMeteoRadarCardEditor extends SwissMeteoBaseEditor {}
-SwissMeteoRadarCardEditor.defaults = { past_minutes: 120, forecast_minutes: 60, speed: 400, basemap: "grey", radius_km: 100, show_outline: true, show_marker: true, show_legend: true, theme: "meteo" };
+SwissMeteoRadarCardEditor.defaults = { past_minutes: 120, forecast_minutes: 60, speed: 400, basemap: "grey", radius_km: 100, show_outline: true, show_marker: true, show_legend: true, show_precipitation_type: true, show_lightning: true, theme: "meteo" };
 SwissMeteoRadarCardEditor.schema = [
   { name: "entity", required: true, selector: { entity: { domain: "weather" } } },
   { name: "title", selector: { text: {} } },
   { name: "past_minutes", selector: { select: { mode: "dropdown", options: [30, 60, 90, 120].map((v) => ({ value: v, label: `${v} min` })) } } },
-  { name: "forecast_minutes", selector: { select: { mode: "dropdown", options: [0, 30, 60, 90, 120, 180].map((v) => ({ value: v, label: `${v} min` })) } } },
+  { name: "forecast_minutes", selector: { select: { mode: "dropdown", options: [0, 30, 60, 90, 120, 180, 360, 720, 1440].map((v) => ({ value: v, label: v > 180 ? `${v / 60} h` : `${v} min` })) } } },
   { name: "speed", selector: { number: { min: 100, max: 1500, step: 50, mode: "box", unit_of_measurement: "ms" } } },
   { name: "basemap", selector: { select: { mode: "dropdown", options: [{ value: "grey", label: "swisstopo grey" }, { value: "color", label: "swisstopo colour" }, { value: "none", label: "none (outline only)" }] } } },
   { name: "radius_km", selector: { select: { mode: "dropdown", options: [{ value: 100, label: "200 km" }, { value: 50, label: "100 km" }, { value: 25, label: "50 km" }, { value: 12, label: "25 km" }] } } },
   { name: "show_outline", selector: { boolean: {} } },
   { name: "show_marker", selector: { boolean: {} } },
   { name: "show_legend", selector: { boolean: {} } },
+  { name: "show_precipitation_type", selector: { boolean: {} } },
+  { name: "show_lightning", selector: { boolean: {} } },
   { name: "theme", selector: { select: { mode: "dropdown", options: [{ value: "meteo", label: "Swiss Meteo" }, { value: "ha", label: "Home Assistant" }, { value: "glass", label: "Glass" }] } } },
 ];
 customElements.define("swiss-meteo-radar-card-editor", SwissMeteoRadarCardEditor);

@@ -11,6 +11,7 @@
           "search": "Place or postal code (optional; searching replaces the map location)",
           "warnings": "Official warnings (MeteoSwiss via MeteoAlarm)",
           "radar": "Radar nowcast (rain now, nearest rain, rain in N minutes; about 8 MB a day)",
+          "radar_web": "Radar forecast from the MeteoSwiss website: up to 24 hours, snow, sleet, freezing rain and lightning on the radar card. Not open data: undocumented, may stop working at any time. Read only while a radar card is on screen",
           "open_meteo": "Air quality, UV index and pollen forecast from Open-Meteo (not official MeteoSwiss data)"
         },
         "data_description": {
@@ -99,6 +100,7 @@
           "pollen_station": "Pollen station",
           "warnings": "Official warnings (MeteoSwiss via MeteoAlarm)",
           "radar": "Radar nowcast (rain now, nearest rain, rain in N minutes; about 8 MB a day)",
+          "radar_web": "Radar forecast from the MeteoSwiss website: up to 24 hours, snow, sleet, freezing rain and lightning on the radar card. Not open data: undocumented, may stop working at any time. Read only while a radar card is on screen",
           "gust_threshold": "Gust threshold for \"strong wind expected\" (km/h)",
           "open_meteo": "Air quality, UV index and pollen forecast from Open-Meteo (not official MeteoSwiss data)",
           "own_temperature": "Own outdoor temperature sensor (local forecast, optional)"

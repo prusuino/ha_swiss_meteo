@@ -39,7 +39,9 @@
 
 [Highlights](#highlights) · [Screenshots](#screenshots) · [Installation](#installation) · [Setup](#setup) · [Entities](#what-it-provides) · [Automations](#automations) · [Dashboard cards](#dashboard-cards) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
 
-> **Open data only, on purpose.** Everything comes from the files MeteoSwiss publishes under CC BY 4.0 on the federal geodata platform, plus the official warnings from MeteoAlarm (EUMETNET, CC BY 4.0), where MeteoSwiss publishes them. No app backend, no scraping, no API key, no Python dependencies. The one source besides the federal platform that is on by default is the MeteoAlarm feed for the warnings; Open-Meteo (air quality, UV index, pollen forecast) is off until you switch it on. That is a decision, not a gap: the backend of the MeteoSwiss app and website would bring a longer radar forecast and lightning, but it is undocumented, carries no licence and can change with any release without notice. It is not read here, not even as an option.
+> **Open data by default, on purpose.** Everything comes from the files MeteoSwiss publishes under CC BY 4.0 on the federal geodata platform, plus the official warnings from MeteoAlarm (EUMETNET, CC BY 4.0), where MeteoSwiss publishes them. No app backend, no scraping, no API key, no Python dependencies. The one source besides the federal platform that is on by default is the MeteoAlarm feed for the warnings; Open-Meteo (air quality, UV index, pollen forecast) is off until you switch it on. That is a decision, not a gap: out of the box nothing but licensed, documented data is read.
+>
+> A second exception, also opt-in and **off by default**: the radar card can show the precipitation forecast of the MeteoSwiss website (up to 24 hours, with snow, sleet, freezing rain and lightning). Those files are not open data — undocumented, without a licence, and they can change with any release of the website. You choose it at setup; without it the card keeps to the integration's own estimate from the open radar frames. See [the radar card](#swiss-meteo--radar).
 >
 > One exception, opt-in and **off by default**: a switch adds air quality, UV index and a pollen forecast from [Open-Meteo](https://open-meteo.com) — modelled values on a device of their own, labelled as not official MeteoSwiss data. See [Optional: air quality, UV index and pollen forecast](https://github.com/prusuino/ha_swiss_meteo#optional-air-quality-uv-index-and-pollen-forecast).
 
@@ -545,15 +547,19 @@ theme: meteo           # or ha (your Home Assistant theme), glass, sky (banner b
 type: custom:swiss-meteo-radar-card
 entity: weather.swiss_meteo_ab12
 past_minutes: 120     # 30–120
-forecast_minutes: 60  # 0–180, estimate; the further out, the rougher
+forecast_minutes: 60  # 0–180, estimate; the further out, the rougher. With the website forecast: up to 1440 (24 h)
 speed: 400            # ms per frame
 basemap: grey         # grey | color | none
 radius_km: 100        # map extent at start: 100 (200 km wide), 50, 25 or 12; +/− buttons on the map
 show_outline: true    # border and lakes, used with basemap: none
 show_marker: true
 show_legend: true
+show_precipitation_type: true  # snow, sleet, freezing rain as a tint (website forecast only)
+show_lightning: true           # strikes of the last two hours (website forecast only)
 theme: meteo          # or ha, glass
 ```
+
+**Optional: the forecast of the MeteoSwiss website.** Switch on *Radar forecast from the MeteoSwiss website* at setup or in **Configure**, and the frames after "now" are no longer the integration's estimate but the nowcast MeteoSwiss shows on its own website (INCA): every five minutes for two hours, every ten minutes up to six hours, every half hour up to 24 hours. Where the precipitation falls as snow, as sleet or as freezing rain, the card tints it; lightning strikes are drawn into the frames of the past. These files are **not open data**: MeteoSwiss neither documents nor licenses them, and they may change or disappear at any time — the card then falls back to the estimate by itself. They are read only while a radar card is on screen, and a frame is kept (the coming hour for ten minutes, the rest for an hour). Measured on a day with precipitation over most of the country (2026-12-19): one hour of forecast costs about 0.35 MB per refresh, so about 2 MB an hour while the card is shown; with 24 hours of forecast about 5 MB more per hour. On a dry day it is a fraction of that. The traffic sensor counts it. The radar sensors (*raining*, *rain approaching*, minutes until rain) stay on open data.
 
 ![Radar card](docs/card-radar.png)
 

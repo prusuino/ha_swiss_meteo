@@ -11,6 +11,7 @@
           "search": "Localité ou NPA (facultatif ; la recherche remplace la position sur la carte)",
           "warnings": "Alertes officielles (MétéoSuisse via MeteoAlarm)",
           "radar": "Prévision immédiate radar (pluie maintenant, pluie la plus proche, pluie dans N minutes ; environ 8 Mo par jour)",
+          "radar_web": "Prévision radar du site de MétéoSuisse : jusqu'à 24 heures, neige, pluie et neige mêlées, pluie verglaçante et éclairs sur la carte radar. Pas de données ouvertes : non documenté, peut cesser de fonctionner à tout moment. Lu uniquement lorsqu'une carte radar est affichée",
           "open_meteo": "Qualité de l'air, indice UV et prévision pollinique d'Open-Meteo (pas de données officielles de MétéoSuisse)"
         },
         "data_description": {
@@ -99,6 +100,7 @@
           "pollen_station": "Station pollinique",
           "warnings": "Alertes officielles (MétéoSuisse via MeteoAlarm)",
           "radar": "Prévision immédiate radar (pluie maintenant, pluie la plus proche, pluie dans N minutes ; environ 8 Mo par jour)",
+          "radar_web": "Prévision radar du site de MétéoSuisse : jusqu'à 24 heures, neige, pluie et neige mêlées, pluie verglaçante et éclairs sur la carte radar. Pas de données ouvertes : non documenté, peut cesser de fonctionner à tout moment. Lu uniquement lorsqu'une carte radar est affichée",
           "gust_threshold": "Seuil de rafales pour « vent fort attendu » (km/h)",
           "open_meteo": "Qualité de l'air, indice UV et prévision pollinique d'Open-Meteo (pas de données officielles de MétéoSuisse)",
           "own_temperature": "Propre capteur de température extérieure (prévision locale, facultatif)"

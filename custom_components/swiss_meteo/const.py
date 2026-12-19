@@ -50,6 +50,7 @@ CONF_WARNINGS = "warnings"  # official warnings (MeteoAlarm) on/off
 # its name and coordinates (CONF_POINT_NAME, CONF_POINT_LAT, CONF_POINT_LON).
 SUBENTRY_PLACE = "place"
 MAX_PLACES = 10
+CONF_RADAR_WEB = "radar_web"  # radar forecast of the MeteoSwiss website (not open data), off by default
 CONF_RADAR = "radar"  # radar nowcast (PRECIP composite every 5 min) on/off
 CONF_OPEN_METEO = "open_meteo"  # air quality, UV index, pollen forecast from Open-Meteo (opt-in)
 CONF_GUST_THRESHOLD = "gust_threshold"  # km/h for "strong wind expected"

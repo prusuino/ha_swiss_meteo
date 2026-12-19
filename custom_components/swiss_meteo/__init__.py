@@ -168,7 +168,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/radar_frames", vol.Required("entity_id"): cv.entity_id})
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/radar_frames",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Optional("forecast_minutes"): vol.All(vol.Coerce(int), vol.Range(min=0, max=1440)),
+        vol.Optional("types"): cv.boolean,
+        vol.Optional("lightning"): cv.boolean,
+    }
+)
 @websocket_api.async_response
 async def ws_radar_frames(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The radar loop (past frames and extrapolated ones) of the entry an
@@ -180,7 +188,10 @@ async def ws_radar_frames(hass: HomeAssistant, connection: websocket_api.ActiveC
     if data is None or data.radar is None:
         connection.send_error(msg["id"], "not_found", "No radar for this entity (radar off or entity not from Swiss Meteo)")
         return
-    connection.send_result(msg["id"], await data.radar.async_frames_for_card())
+    connection.send_result(
+        msg["id"],
+        await data.radar.async_frames_for_card(msg.get("forecast_minutes"), bool(msg.get("types")), bool(msg.get("lightning"))),
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/climate", vol.Required("entity_id"): cv.entity_id})

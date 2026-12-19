@@ -44,6 +44,7 @@ from .const import (
     CONF_PRECIP_STATION,
     CONF_PRECIP_STATION_NAME,
     CONF_RADAR,
+    CONF_RADAR_WEB,
     CONF_STATION,
     CONF_STATION_NAME,
     CONF_WARNINGS,
@@ -201,6 +202,7 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
         self._extended = False
         self._warnings = True
         self._radar = True
+        self._radar_web = False
         self._open_meteo = False
         self._all_points: list[Point] = []
         self._all_stations: list[Station] = []
@@ -274,6 +276,7 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
                     vol.Required(CONF_EXTENDED, default=False): selector.BooleanSelector(),
                     vol.Required(CONF_WARNINGS, default=True): selector.BooleanSelector(),
                     vol.Required(CONF_RADAR, default=True): selector.BooleanSelector(),
+                    vol.Required(CONF_RADAR_WEB, default=False): selector.BooleanSelector(),
                     vol.Required(CONF_OPEN_METEO, default=False): selector.BooleanSelector(),
                 }
             )
@@ -412,6 +415,7 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_EXTENDED: self._extended,
                     CONF_WARNINGS: self._warnings,
                     CONF_RADAR: self._radar,
+                    CONF_RADAR_WEB: self._radar_web,
                     CONF_OPEN_METEO: self._open_meteo,
                 },
             )
@@ -437,6 +441,7 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
             self._extended = bool(user_input.get(CONF_EXTENDED, False))
             self._warnings = bool(user_input.get(CONF_WARNINGS, True))
             self._radar = bool(user_input.get(CONF_RADAR, True))
+            self._radar_web = bool(user_input.get(CONF_RADAR_WEB, False))
             self._open_meteo = bool(user_input.get(CONF_OPEN_METEO, False))
             result, errors = await self._async_location_submitted(user_input, "search", "place")
             if result is not None:
@@ -650,6 +655,7 @@ class SwissMeteoOptionsFlow(OptionsFlow):
                 CONF_EXTENDED: bool(user_input.get(CONF_EXTENDED, False)),
                 CONF_WARNINGS: bool(user_input.get(CONF_WARNINGS, True)),
                 CONF_RADAR: bool(user_input.get(CONF_RADAR, True)),
+                CONF_RADAR_WEB: bool(user_input.get(CONF_RADAR_WEB, False)),
                 CONF_OPEN_METEO: bool(user_input.get(CONF_OPEN_METEO, False)),
                 CONF_GUST_THRESHOLD: float(user_input.get(CONF_GUST_THRESHOLD, DEFAULT_GUST_THRESHOLD)),
                 CONF_OWN_TEMPERATURE: str(user_input.get(CONF_OWN_TEMPERATURE) or ""),
@@ -702,6 +708,7 @@ class SwissMeteoOptionsFlow(OptionsFlow):
                 vol.Required(CONF_EXTENDED, default=entry.options.get(CONF_EXTENDED, entry.data.get(CONF_EXTENDED, False))): selector.BooleanSelector(),
                 vol.Required(CONF_WARNINGS, default=entry.options.get(CONF_WARNINGS, entry.data.get(CONF_WARNINGS, True))): selector.BooleanSelector(),
                 vol.Required(CONF_RADAR, default=entry.options.get(CONF_RADAR, entry.data.get(CONF_RADAR, True))): selector.BooleanSelector(),
+                vol.Required(CONF_RADAR_WEB, default=entry.options.get(CONF_RADAR_WEB, entry.data.get(CONF_RADAR_WEB, False))): selector.BooleanSelector(),
                 vol.Required(CONF_GUST_THRESHOLD, default=float(entry.options.get(CONF_GUST_THRESHOLD, entry.data.get(CONF_GUST_THRESHOLD, DEFAULT_GUST_THRESHOLD)))): selector.NumberSelector(
                     selector.NumberSelectorConfig(min=30, max=150, step=5, unit_of_measurement="km/h", mode=selector.NumberSelectorMode.BOX)
                 ),

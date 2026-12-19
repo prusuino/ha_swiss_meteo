@@ -11,6 +11,7 @@
           "search": "Ort oder PLZ (optional; die Suche ersetzt die Kartenposition)",
           "warnings": "Amtliche Warnungen (MeteoSchweiz via MeteoAlarm)",
           "radar": "Radar-Nowcast (Regen jetzt, nächster Regen, Regen in N Minuten; rund 8 MB pro Tag)",
+          "radar_web": "Radar-Vorhersage von der MeteoSchweiz-Website: bis 24 Stunden, Schnee, Schneeregen, Eisregen und Blitze auf der Radarkarte. Keine offenen Daten: undokumentiert, kann jederzeit ausfallen. Wird nur gelesen, solange eine Radarkarte angezeigt wird",
           "open_meteo": "Luftqualität, UV-Index und Pollenprognose von Open-Meteo (keine offiziellen MeteoSchweiz-Daten)"
         },
         "data_description": {
@@ -99,6 +100,7 @@
           "pollen_station": "Pollenstation",
           "warnings": "Amtliche Warnungen (MeteoSchweiz via MeteoAlarm)",
           "radar": "Radar-Nowcast (Regen jetzt, nächster Regen, Regen in N Minuten; rund 8 MB pro Tag)",
+          "radar_web": "Radar-Vorhersage von der MeteoSchweiz-Website: bis 24 Stunden, Schnee, Schneeregen, Eisregen und Blitze auf der Radarkarte. Keine offenen Daten: undokumentiert, kann jederzeit ausfallen. Wird nur gelesen, solange eine Radarkarte angezeigt wird",
           "gust_threshold": "Böenschwelle für «Starkwind erwartet» (km/h)",
           "open_meteo": "Luftqualität, UV-Index und Pollenprognose von Open-Meteo (keine offiziellen MeteoSchweiz-Daten)",
           "own_temperature": "Eigener Aussentemperatur-Sensor (lokale Prognose, optional)"

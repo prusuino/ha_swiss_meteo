@@ -3,7 +3,8 @@
 ## 1.17.0 — 2026-12-19
 
 - **New: the cloud layers.** With the *extended hourly values* switched on, the forecast now tells how much of the sky the low, the medium and the high clouds cover: four sensors (*Cloud Cover*, *Low*, *Medium* and *High Cloud Cover*, in percent, disabled by default) for the running hour, and `cloud_coverage_low`, `cloud_coverage_mid` and `cloud_coverage_high` in every hour of the hourly forecast and as attributes of the weather entity. Low cloud is what dims a solar roof and hides the stars; a thin high veil does much less. Nothing more is read for it: the three series were fetched already, for the total cover.
-- README: a table of everything the integration brings, right at the top.
+- **New, optional: the radar forecast of the MeteoSwiss website.** A switch at setup and in **Configure**, off by default. With it the radar card shows, after "now", the nowcast MeteoSwiss draws on its own website instead of the integration's estimate: up to 24 hours ahead (set *Forecast* on the card), with a tint where the precipitation falls as snow, sleet or freezing rain, and the lightning strikes of the last two hours. These files are not open data: they are undocumented and unlicensed and may change at any time; the card then falls back to the estimate. They are read only while a radar card is on screen. Everything else, the radar sensors included, stays on open data.
+- README: a table of everything the integration brings, right at the top; the entity table in groups, a heading per card.
 
 ## 1.16.0 — 2026-12-14
 

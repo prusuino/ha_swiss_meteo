@@ -88,7 +88,7 @@ async def test_setup_by_search_and_duplicate(hass: HomeAssistant, enable_custom_
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"location": {"latitude": 47.0, "longitude": 8.0}, "search": "3011 Bern", "hourly": True, "extended": False, "warnings": True, "radar": True},
+        {"location": {"latitude": 47.0, "longitude": 8.0}, "search": "3011 Bern", "hourly": True, "extended": False, "warnings": True, "radar": True, "radar_web": False},
     )
     assert result["step_id"] == "search"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"point": "2:301100"})
@@ -117,7 +117,7 @@ async def test_search_without_match_shows_error(hass: HomeAssistant, enable_cust
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"location": {"latitude": 47.0, "longitude": 8.0}, "search": "Atlantis", "hourly": True, "extended": False, "warnings": True, "radar": True},
+        {"location": {"latitude": 47.0, "longitude": 8.0}, "search": "Atlantis", "hourly": True, "extended": False, "warnings": True, "radar": True, "radar_web": False},
     )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
@@ -133,7 +133,7 @@ async def test_reconfigure_moves_the_entry(hass: HomeAssistant, enable_custom_in
         title="8001 Zürich",
         data={CONF_POINT_TYPE: 2, CONF_POINT_ID: 800100, CONF_POINT_NAME: "Zürich", "point_lat": 47.3769, "point_lon": 8.5417,
               "point_height": 408.0, CONF_STATION: "SMA", "station_name": "Zürich / Fluntern", CONF_POLLEN_STATION: "",
-              "pollen_station_name": "", "hourly": True, "extended": False, "warnings": True, "radar": True},
+              "pollen_station_name": "", "hourly": True, "extended": False, "warnings": True, "radar": True, "radar_web": False},
         options={CONF_STATION: "SMA", "station_name": "Zürich / Fluntern", "gust_threshold": 70.0},
     )
     entry.add_to_hass(hass)

@@ -11,6 +11,7 @@
           "search": "Località o NPA (facoltativo; la ricerca sostituisce la posizione sulla mappa)",
           "warnings": "Allerte ufficiali (MeteoSvizzera via MeteoAlarm)",
           "radar": "Nowcast radar (pioggia ora, pioggia più vicina, pioggia tra N minuti; circa 8 MB al giorno)",
+          "radar_web": "Previsione radar dal sito di MeteoSvizzera: fino a 24 ore, neve, pioggia mista a neve, pioggia gelata e fulmini sulla scheda radar. Non sono dati aperti: non documentato, può smettere di funzionare in qualsiasi momento. Letto solo mentre una scheda radar è visualizzata",
           "open_meteo": "Qualità dell'aria, indice UV e previsione dei pollini da Open-Meteo (non sono dati ufficiali di MeteoSvizzera)"
         },
         "data_description": {
@@ -99,6 +100,7 @@
           "pollen_station": "Stazione pollinica",
           "warnings": "Allerte ufficiali (MeteoSvizzera via MeteoAlarm)",
           "radar": "Nowcast radar (pioggia ora, pioggia più vicina, pioggia tra N minuti; circa 8 MB al giorno)",
+          "radar_web": "Previsione radar dal sito di MeteoSvizzera: fino a 24 ore, neve, pioggia mista a neve, pioggia gelata e fulmini sulla scheda radar. Non sono dati aperti: non documentato, può smettere di funzionare in qualsiasi momento. Letto solo mentre una scheda radar è visualizzata",
           "gust_threshold": "Soglia di raffica per «vento forte previsto» (km/h)",
           "open_meteo": "Qualità dell'aria, indice UV e previsione dei pollini da Open-Meteo (non sono dati ufficiali di MeteoSvizzera)",
           "own_temperature": "Proprio sensore di temperatura esterna (previsione locale, facoltativo)"

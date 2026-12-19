@@ -9,7 +9,9 @@ can be given for the next hour or two. The last two hours of frames are
 kept (as 200 × 200 km crops around the point) for the radar card, which
 plays them as a loop and continues it with frames extrapolated along the
 measured motion. The official nowcast (INCA) is not open data; this is the
-integration's own extrapolation and is labelled as an estimate.
+integration's own extrapolation and is labelled as an estimate. (Where the
+entry asks for it, the card shows the nowcast of the MeteoSwiss website
+instead: see radar_web.py.)
 
 The files are HDF5 (ODIM_H5) with one gzip-compressed chunk holding the
 640×710 field as big-endian doubles. That chunk is found by scanning for
@@ -45,7 +47,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .issues import IssueReporter
-from .const import CONF_POINT_LAT, CONF_POINT_LON, DATA_BASE, DOMAIN, STAC_BASE, USER_AGENT
+from .const import CONF_POINT_LAT, CONF_POINT_LON, CONF_RADAR_WEB, DATA_BASE, DOMAIN, STAC_BASE, USER_AGENT
+from .radar_web import MAX_MINUTES as WEB_MAX_MINUTES, TYPE_PALETTE, TYPES, WebRadar
 from .traffic import Account
 
 _LOGGER = logging.getLogger(__name__)
@@ -334,14 +337,14 @@ def _level(v: float) -> int:
     return n
 
 
-def _png(width: int, height: int, pixels: bytes) -> bytes:
-    """An 8-bit indexed PNG with PALETTE (index 0 transparent)."""
+def _png(width: int, height: int, pixels: bytes, palette: tuple[tuple[int, int, int], ...] = PALETTE) -> bytes:
+    """An 8-bit indexed PNG with a palette (index 0 transparent)."""
     def chunk(kind: bytes, data: bytes) -> bytes:
         c = struct.pack(">I", len(data)) + kind + data
         return c + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
     raw = b"".join(b"\x00" + pixels[y * width:(y + 1) * width] for y in range(height))
-    plte = b"".join(bytes(c) for c in PALETTE)
-    trns = bytes([0] + [255] * (len(PALETTE) - 1))
+    plte = b"".join(bytes(c) for c in palette)
+    trns = bytes([0] + [255] * (len(palette) - 1))
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0))
             + chunk(b"PLTE", plte) + chunk(b"tRNS", trns) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
@@ -410,6 +413,10 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         self._backfill: asyncio.Task[None] | None = None
         if not (0 <= self.row < ROWS and 0 <= self.col < COLS):
             raise ValueError("point outside the radar composite")
+        # The forecast of the MeteoSwiss website, only where the entry asks for it.
+        self.web: WebRadar | None = None
+        if entry.options.get(CONF_RADAR_WEB, entry.data.get(CONF_RADAR_WEB, False)):
+            self.web = WebRadar(async_get_clientsession(hass), self.row - CROP_RADIUS, self.col - CROP_RADIUS, CROP, _level, account)
 
     # geometry of the crop for the card: left edge and top edge in LV95 km
     @property
@@ -543,13 +550,43 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
             await asyncio.sleep(2)
         self.async_update_listeners()
 
-    async def async_frames_for_card(self) -> dict[str, Any]:
-        """Everything the radar card needs: geometry, loop frames as PNGs."""
+    async def _web_frames(self, newest: datetime, minutes: int, types: bool) -> list[dict[str, Any]]:
+        """The forecast frames of the website as the card takes them."""
+        assert self.web is not None
+        out: list[dict[str, Any]] = []
+        for lead, frame in await self.web.async_forecast(self.hass, newest, minutes, types):
+            item = {"ts": frame.ts.isoformat(), "kind": "forecast", "offset_min": lead, "official": True, "png": base64.b64encode(_png(CROP, CROP, frame.pixels)).decode()}
+            if types and frame.types is not None and any(frame.types):
+                item["type_png"] = base64.b64encode(_png(CROP, CROP, frame.types, TYPE_PALETTE)).decode()
+            out.append(item)
+        return out
+
+    async def async_frames_for_card(self, forecast_minutes: int | None = None, types: bool = False, lightning: bool = False) -> dict[str, Any]:
+        """Everything the radar card needs: geometry, loop frames as PNGs.
+        With the website's forecast switched on, its frames replace the
+        extrapolated ones; when it cannot be read, the extrapolation stays."""
         data = self.data
         frames = list(self._frames)
         rendered = await self.hass.async_add_executor_job(render_frames, frames, data.motion if data else None)
+        source = "open_data"
+        if self.web is not None and frames:
+            minutes = min(int(forecast_minutes) if forecast_minutes else 60, WEB_MAX_MINUTES)
+            official = await self._web_frames(frames[-1].ts, minutes, types) if minutes > 0 else []
+            if official:
+                rendered = [f for f in rendered if f["kind"] == "past"] + official
+                source = "website"
+            if lightning:
+                strikes = await self.web.async_lightning(lv95)
+                for item, frame in zip(rendered, frames, strict=False):
+                    hits = strikes.get(frame.ts)
+                    if hits and item["kind"] == "past":
+                        item["strikes"] = hits
         e_km, n_km = self.origin_km
         return {
+            "source": source,
+            "website": self.web is not None,
+            "types": list(TYPES),
+            "type_palette": [list(c) for c in TYPE_PALETTE],
             "size": CROP,
             "km_per_px": 1,
             "origin": {"e_km": e_km, "n_km": n_km},
