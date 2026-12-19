@@ -29,12 +29,14 @@ import json
 import logging
 import math
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, UTC
 from typing import Any
 
 import aiohttp
 
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import USER_AGENT
@@ -152,7 +154,7 @@ def _near(c: dict[str, Any], coords: dict[str, Any], r0: int, c0: int, size: int
     return c0 - reach <= col <= c0 + size + reach and r0 - reach <= row <= r0 + size + reach
 
 
-def fill(pixels: bytearray, frame: dict[str, Any], value_of, r0: int, c0: int, size: int) -> None:
+def fill(pixels: bytearray, frame: dict[str, Any], value_of: Callable[[str], int | None], r0: int, c0: int, size: int) -> None:
     """Paint the areas of a frame into the crop (`size` × `size` pixels from
     row `r0`, column `c0`). `value_of(colour)` gives the pixel value of an
     area, None to leave it out. Areas are painted in file order (weakest
@@ -207,7 +209,7 @@ class _Manifest:
 class WebRadar:
     """Reads the website's forecast frames and lightning for one crop."""
 
-    def __init__(self, session: aiohttp.ClientSession, r0: int, c0: int, size: int, level_of, account: Account | None = None) -> None:
+    def __init__(self, session: aiohttp.ClientSession, r0: int, c0: int, size: int, level_of: Callable[[float], int], account: Account | None = None) -> None:
         self._session = session
         self._r0, self._c0, self._size = r0, c0, size
         self._level_of = level_of  # rain rate (mm/h) -> class of the open radar's palette
@@ -271,7 +273,7 @@ class WebRadar:
                 fill(pixels, frame, lambda colour: None if colour.lower() in _MASKS else index, self._r0, self._c0, self._size)  # noqa: B023
         return bytes(pixels)
 
-    async def _read_frame(self, hass, ts: datetime, pic: dict[str, Any], legend, with_types: bool) -> WebFrame:
+    async def _read_frame(self, hass: HomeAssistant, ts: datetime, pic: dict[str, Any], legend: list[tuple[tuple[int, int, int], float]], with_types: bool) -> WebFrame:
         raw = await self._json(WEB_BASE + pic["radar_url"])
         pixels = await hass.async_add_executor_job(self._rate_frame, raw, legend)
         types: bytes | None = None
@@ -286,7 +288,7 @@ class WebRadar:
             types = await hass.async_add_executor_job(self._type_frame, parts)
         return WebFrame(ts=ts, read=dt_util.utcnow(), pixels=pixels, types=types)
 
-    async def async_forecast(self, hass, newest: datetime, minutes: int, with_types: bool) -> list[tuple[int, WebFrame]]:
+    async def async_forecast(self, hass: HomeAssistant, newest: datetime, minutes: int, with_types: bool) -> list[tuple[int, WebFrame]]:
         """(lead time in minutes, frame) after the newest measured frame."""
         try:
             manifest = await self._read_manifest()
@@ -332,7 +334,7 @@ class WebRadar:
             self.failed = None
         return out
 
-    async def async_lightning(self, lv95) -> dict[datetime, list[tuple[float, float]]]:
+    async def async_lightning(self, lv95: Callable[[float, float], tuple[float, float]]) -> dict[datetime, list[tuple[float, float]]]:
         """Strikes by five-minute bucket, as (column, row) of the crop."""
         now = dt_util.utcnow()
         if self._lightning is not None and now - self._lightning[0] < LIGHTNING_AGE:
