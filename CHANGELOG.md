@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.17.0 — 2026-12-19
+
+- **New: the cloud layers.** With the *extended hourly values* switched on, the forecast now tells how much of the sky the low, the medium and the high clouds cover: four sensors (*Cloud Cover*, *Low*, *Medium* and *High Cloud Cover*, in percent, disabled by default) for the running hour, and `cloud_coverage_low`, `cloud_coverage_mid` and `cloud_coverage_high` in every hour of the hourly forecast and as attributes of the weather entity. Low cloud is what dims a solar roof and hides the stars; a thin high veil does much less. Nothing more is read for it: the three series were fetched already, for the total cover.
+- README: a table of everything the integration brings, right at the top.
+
 ## 1.16.0 — 2026-12-14
 
 - **New: snow in the forecast.** *Snow Expected* turns on when MeteoSwiss shows snow for one of the next 24 hours, and *Snow Next 24 h* tells how much of the coming precipitation falls as snow, in mm of water. Whether an hour brings snow, sleet or rain is read from the weather symbol MeteoSwiss publishes for it, not worked out from the temperature: in the forecast the same half degree above zero is snow in one valley and sleet in the next. Sleet is told apart as an attribute and not counted as snow. For automations there are the triggers *Snow expected* and *Snow no longer expected* and the condition *Snow is expected*. The amount is given as water, not as a snow depth in centimetres: how much a millimetre piles up depends on how wet the snow is, and that the forecast does not tell. No new source is read; all of it needs the hourly forecast.

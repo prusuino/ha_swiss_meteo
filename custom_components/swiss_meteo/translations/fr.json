@@ -865,6 +865,18 @@
       "zero_degree_level_min_48h": {
         "name": "Isotherme 0 °C la plus basse 48 h à venir"
       },
+      "cloud_cover": {
+        "name": "Nébulosité"
+      },
+      "cloud_cover_low": {
+        "name": "Nébulosité basse"
+      },
+      "cloud_cover_mid": {
+        "name": "Nébulosité moyenne"
+      },
+      "cloud_cover_high": {
+        "name": "Nébulosité élevée"
+      },
       "forecast_run": {
         "name": "Cycle de prévision"
       },

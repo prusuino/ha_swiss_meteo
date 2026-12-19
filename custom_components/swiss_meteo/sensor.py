@@ -90,7 +90,7 @@ from .derived import (
     window_sum,
 )
 from .fog import STATES as FOG_STATES, FogCoordinator
-from .forecast import daily_values
+from .forecast import cloud_coverage, cloud_layer, daily_values
 from .meteoalarm import LEVELS as WARNING_LEVELS, Place, WarningsCoordinator, WarningsData
 from .open_meteo import AQI_LEVELS, POLLEN_SPECIES, OpenMeteoCoordinator, aqi_level
 from .radar import RadarCoordinator
@@ -388,6 +388,10 @@ _DERIVED_META: dict[str, tuple[SensorDeviceClass | None, str | None, bool]] = {
     "max_gust_next_24h": (SensorDeviceClass.WIND_SPEED, UnitOfSpeed.KILOMETERS_PER_HOUR, True),
     "zero_degree_level": (SensorDeviceClass.DISTANCE, UnitOfLength.METERS, False),
     "zero_degree_level_min_48h": (SensorDeviceClass.DISTANCE, UnitOfLength.METERS, False),
+    "cloud_cover": (None, PERCENTAGE, False),
+    "cloud_cover_low": (None, PERCENTAGE, False),
+    "cloud_cover_mid": (None, PERCENTAGE, False),
+    "cloud_cover_high": (None, PERCENTAGE, False),
 }
 DERIVED_KEYS = tuple(_DERIVED_META)
 # These work without the hourly forecast: from the daily files (mean from
@@ -405,7 +409,14 @@ _DAILY_ONLY_KEYS = (
 )
 # These need a series of the extended hourly values: without that option
 # it is not read, and the sensors are not created.
-_EXTENDED_KEYS = ("zero_degree_level", "zero_degree_level_min_48h")
+_EXTENDED_KEYS = (
+    "zero_degree_level",
+    "zero_degree_level_min_48h",
+    "cloud_cover",
+    "cloud_cover_low",
+    "cloud_cover_mid",
+    "cloud_cover_high",
+)
 # The hours the lowest zero-degree level is looked for in.
 ZERO_DEGREE_HOURS = 48
 
@@ -467,6 +478,10 @@ class DerivedSensor(_Base[ForecastCoordinator]):
         if key == "zero_degree_level_min_48h":
             lowest = lowest_zero_degree_level(snap, ZERO_DEGREE_HOURS)
             return lowest[1] if lowest else None
+        if key == "cloud_cover":
+            return cloud_coverage(snap, dt_util.utcnow())
+        if key.startswith("cloud_cover_"):
+            return cloud_layer(snap, key.removeprefix("cloud_cover_"), dt_util.utcnow())
         if key == "next_rain":
             hit = next_rain(snap)
             return hit[0] if hit else None

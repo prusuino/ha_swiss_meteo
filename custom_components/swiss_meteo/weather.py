@@ -87,6 +87,14 @@ class SwissMeteoWeather(CoordinatorEntity[ForecastCoordinator], WeatherEntity):
     def _hourly_now(self, param: str) -> float | None:
         return value_at(self.coordinator.data.hourly.get(param), dt_util.utcnow())
 
+    def _cloud_layers_now(self) -> dict[str, int]:
+        """Low, medium and high cloud cover of the running hour, where read."""
+        from .forecast import CLOUD_LAYERS, cloud_layer
+
+        now = dt_util.utcnow()
+        layers = {f"cloud_coverage_{name}": cloud_layer(self.coordinator.data, name, now) for name in CLOUD_LAYERS}
+        return {key: value for key, value in layers.items() if value is not None}
+
     def _daytime(self) -> bool | None:
         sun = self.hass.states.get("sun.sun")
         if sun is None or sun.state not in ("above_horizon", "below_horizon"):
@@ -163,6 +171,7 @@ class SwissMeteoWeather(CoordinatorEntity[ForecastCoordinator], WeatherEntity):
             "precipitation_probability": self._hourly_now("rp0003i0"),
             "global_radiation": self._hourly_now("gre000h0"),
             "zero_degree_level": self._hourly_now("zprfr0hs"),
+            **self._cloud_layers_now(),
             # the point itself, for the map card (and Home Assistant's map)
             "point_name": self._entry.data.get(CONF_POINT_NAME),
             "latitude": self._entry.data.get(CONF_POINT_LAT),

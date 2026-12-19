@@ -96,9 +96,19 @@ def _hours(minutes: float | None) -> float | None:
     return round(minutes / 60, 1) if minutes is not None else None
 
 
+# The three cloud layers of the forecast: low, medium and high clouds.
+CLOUD_LAYERS = {"low": "nprolohs", "mid": "npromths", "high": "nprohihs"}
+
+
+def cloud_layer(snap: ForecastSnapshot, layer: str, when: datetime) -> int | None:
+    """The share of sky one layer covers at an hour, in percent."""
+    value = value_at(snap.hourly.get(CLOUD_LAYERS[layer]), when)
+    return None if value is None else round(min(max(value, 0.0), 1.0) * 100)
+
+
 def cloud_coverage(snap: ForecastSnapshot, when: datetime) -> float | None:
     """Total cover from the three layers (the share of sky any layer covers)."""
-    layers = [value_at(snap.hourly.get(p), when) for p in ("nprolohs", "npromths", "nprohihs")]
+    layers = [value_at(snap.hourly.get(p), when) for p in CLOUD_LAYERS.values()]
     clear = 1.0
     for v in layers:
         if v is None:
@@ -131,6 +141,9 @@ def hourly_forecast(snap: ForecastSnapshot, hours: int = 216) -> list[dict[str, 
             "native_wind_gust_speed": value_at(snap.hourly.get("fu3010h1"), ts),
             "wind_bearing": value_at(snap.hourly.get("dkl010h0"), ts),
             "cloud_coverage": cloud_coverage(snap, ts),
+            "cloud_coverage_low": cloud_layer(snap, "low", ts),
+            "cloud_coverage_mid": cloud_layer(snap, "mid", ts),
+            "cloud_coverage_high": cloud_layer(snap, "high", ts),
             "symbol": _int(symbol),
             "global_radiation": value_at(snap.hourly.get("gre000h0"), ts),
             "sunshine_minutes": value_at(snap.hourly.get("sre000h0"), ts),

@@ -247,6 +247,18 @@
       "zero_degree_level_min_48h": {
         "default": "mdi:snowflake-thermometer"
       },
+      "cloud_cover": {
+        "default": "mdi:cloud-percent"
+      },
+      "cloud_cover_low": {
+        "default": "mdi:weather-fog"
+      },
+      "cloud_cover_mid": {
+        "default": "mdi:weather-cloudy"
+      },
+      "cloud_cover_high": {
+        "default": "mdi:weather-partly-cloudy"
+      },
       "fog": {
         "default": "mdi:weather-fog"
       },

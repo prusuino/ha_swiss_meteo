@@ -865,6 +865,18 @@
       "zero_degree_level_min_48h": {
         "name": "Tiefste Nullgradgrenze nächste 48 h"
       },
+      "cloud_cover": {
+        "name": "Bewölkung"
+      },
+      "cloud_cover_low": {
+        "name": "Tiefe Bewölkung"
+      },
+      "cloud_cover_mid": {
+        "name": "Mittelhohe Bewölkung"
+      },
+      "cloud_cover_high": {
+        "name": "Hohe Bewölkung"
+      },
       "forecast_run": {
         "name": "Prognoselauf"
       },

@@ -865,6 +865,18 @@
       "zero_degree_level_min_48h": {
         "name": "Lowest Zero-Degree Level Next 48 h"
       },
+      "cloud_cover": {
+        "name": "Cloud Cover"
+      },
+      "cloud_cover_low": {
+        "name": "Low Cloud Cover"
+      },
+      "cloud_cover_mid": {
+        "name": "Medium Cloud Cover"
+      },
+      "cloud_cover_high": {
+        "name": "High Cloud Cover"
+      },
       "forecast_run": {
         "name": "Forecast Run"
       },

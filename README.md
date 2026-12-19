@@ -14,13 +14,22 @@
 
 **The most extensive MeteoSwiss integration for Home Assistant.** The official weather for your place: forecast, measurements, warnings, radar and pollen from open data, with eight cards and the automation building blocks to use them.
 
-- **Local forecast** for your postal code or a summit: nine days, hour by hour, with the uncertainty range
-- **Live station values** of the nearest SwissMetNet station, every ten minutes
-- **Official warnings** matched to your place, and to further places you care about
-- **Rain radar** with a nowcast: raining now, the minutes until rain arrives, and the loop on a card
-- **Pollen**: seven species measured at the nearest MeteoSwiss pollen station
-- **Eight cards** for your dashboard, with animated icons and a visual editor
-- **For automations**: 15 triggers, 10 conditions and 8 blueprints, no templates needed
+| | What you get |
+|---|---|
+| **Forecast** | nine days with the official MeteoSwiss symbols, highs and lows, rain, chance of rain, wind and gusts — for a postal code, a summit, a pass or a resort |
+| **Hour by hour** *(option)* | temperature, rain, chance of rain, wind, gusts, radiation and sunshine; with the extended values the 10–90 % uncertainty range, the low, medium and high cloud layers and the zero-degree level |
+| **Right now** | the nearest SwissMetNet station every ten minutes, and the rain of a closer gauge of the precipitation network where there is one |
+| **Official warnings** | the MeteoSwiss warnings tested against your place, and for further places you care about |
+| **Rain radar** | raining now, the minutes until rain arrives, and the loop on a card — from the open radar composite |
+| **Pollen** | seven species from the nearest of the 15 MeteoSwiss pollen stations |
+| **Fog and low stratus** | whether your station sits in the fog or under the grey, and where it ends |
+| **Climate** | the normal of the day, the records back to the station's first year, and the archive since 1980 in your statistics |
+| **Everyday answers** | rain expected, frost tonight, snow expected, laundry weather, frozen windscreen, watering, heating degree days, solar radiation today and tomorrow |
+| **Your own place** | name an outdoor sensor, and the forecast is corrected for your garden |
+| **Dashboard** | eight cards with animated icons and a visual editor, among them all of Switzerland on one card |
+| **Automations** | 15 triggers, 10 conditions and 8 blueprints, no templates needed |
+| **Nothing hidden** | open data only, no API key; about 10 MB a day for the hourly forecast, shown by a traffic sensor |
+| **Set up in a minute** | from your Home Assistant location; English, German, French and Italian |
 
 ![Main card](docs/card-main.png)
 
@@ -119,6 +128,7 @@ The integration also remembers where the rows of your point stood, so the next m
 | `sensor.swiss_meteo_<id>_max_gust_next_24h` | The strongest gust of the coming 24 hours, whatever the calendar day, in km/h, with the hour as the attribute `at`. |
 | `sensor.swiss_meteo_<id>_zero_degree_level` | The zero-degree level of the running hour, in metres above sea level. Only with the **extended hourly values** switched on; disabled by default. |
 | `sensor.swiss_meteo_<id>_zero_degree_level_min_48h` | The lowest zero-degree level of the next 48 hours, with the hour it is reached as the attribute `at`. Only with the **extended hourly values** switched on; disabled by default. |
+| `sensor.swiss_meteo_<id>_cloud_cover` / `_cloud_cover_low` / `_cloud_cover_mid` / `_cloud_cover_high` | The share of sky covered in the running hour, in percent: in total, and by the low, the medium and the high clouds. The layers also stand in every hour of the hourly forecast (`cloud_coverage_low`, `_mid`, `_high`) and as attributes of the weather entity. Only with the **extended hourly values** switched on; disabled by default. |
 | `binary_sensor.swiss_meteo_<id>_rain_expected` | On when rain is forecast for one of the next six hours. Attributes: next rain, amount in 6 and 24 hours, and `hours_ahead` — amount and chance of rain for the running hour and the 48 after it, which the rain triggers and conditions judge a [window of their own](https://github.com/prusuino/ha_swiss_meteo#rain-by-window-amount-and-chance) by (not recorded). |
 | `binary_sensor.swiss_meteo_<id>_strong_wind_expected` | On when the hourly forecast has gusts at or above your threshold (60 km/h by default, set in the Configure dialog) within the next six hours; the peak and its hour as attributes. For blinds and awnings. |
 | `binary_sensor.swiss_meteo_<id>_snow_expected` | On when MeteoSwiss shows snow for one of the next 24 hours, with at least 0.1 mm of precipitation in that hour; sleet does not turn it on. The amount, the first and the last hour of snow as attributes. Whether snow or rain falls near 0 °C is the least certain part of any forecast: take it as what MeteoSwiss expects, not as a promise. |

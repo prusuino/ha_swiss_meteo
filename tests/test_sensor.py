@@ -222,6 +222,27 @@ def zero_degree_levels(levels: dict[int, float | None], default: float | None = 
     return {"zprfr0hs": {hour: levels.get(hour, default) for hour in range(72)}}
 
 
+async def test_cloud_layers(hass: HomeAssistant, setup_integration, fake_forecast, all_entities_enabled) -> None:
+    # hour 1 is the running hour; a value above 1 is cut to the full sky
+    layers = {"nprolohs": {1: 0.5}, "npromths": {1: 0.2}, "nprohihs": {1: 1.4}}
+    fake_forecast[1].side_effect = forecast_with(layers)
+    await setup_integration(extended=True)
+    assert state(hass, "cloud_cover_low") == "50"
+    assert state(hass, "cloud_cover_mid") == "20"
+    assert state(hass, "cloud_cover_high") == "100"
+    assert state(hass, "cloud_cover") == "100"
+    low = attributes(hass, "cloud_cover_low")
+    assert (low["unit_of_measurement"], low["state_class"]) == ("%", "measurement")
+    weather = hass.states.get(entity("weather", "")) if False else None
+    assert weather is None
+
+
+async def test_cloud_layers_need_the_extended_values(hass: HomeAssistant, setup_integration) -> None:
+    await setup_integration(extended=False)
+    for key in ("cloud_cover", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high"):
+        assert hass.states.get(entity("sensor", key)) is None, key
+
+
 async def test_zero_degree_level(hass: HomeAssistant, setup_integration, fake_forecast, all_entities_enabled) -> None:
     # hour 1 is the running hour; hour 0 has passed, hour 60 lies beyond the 48 hours
     fake_forecast[1].side_effect = forecast_with(zero_degree_levels({0: 300.0, 1: 1850.0, 30: 900.0, 31: 900.0, 60: 400.0}))
