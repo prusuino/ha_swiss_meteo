@@ -12,7 +12,7 @@
 
 ![Swiss Meteo](readme_header.png)
 
-The official MeteoSwiss weather for your place in Home Assistant: forecast, measurements, warnings, radar and pollen from open data, with the cards and the automation building blocks to use them.
+**The most extensive MeteoSwiss integration for Home Assistant.** The official weather for your place: forecast, measurements, warnings, radar and pollen from open data, with eight cards and the automation building blocks to use them.
 
 - **Local forecast** for your postal code or a summit: nine days, hour by hour, with the uncertainty range
 - **Live station values** of the nearest SwissMetNet station, every ten minutes
