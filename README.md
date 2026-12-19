@@ -37,6 +37,8 @@
 
 [![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_swiss_meteo&category=integration)
 
+[Highlights](#highlights) · [Screenshots](#screenshots) · [Installation](#installation) · [Setup](#setup) · [Entities](#what-it-provides) · [Automations](#automations) · [Dashboard cards](#dashboard-cards) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
+
 > **Open data only.** Everything comes from the files MeteoSwiss publishes under CC BY 4.0 on the federal geodata platform, plus the official warnings from MeteoAlarm (EUMETNET, CC BY 4.0), where MeteoSwiss publishes them. No app backend, no scraping, no API key, no Python dependencies. The one source besides the federal platform that is on by default is the MeteoAlarm feed for the warnings; Open-Meteo (air quality, UV index, pollen forecast) is off until you switch it on.
 >
 > One exception, opt-in and **off by default**: a switch adds air quality, UV index and a pollen forecast from [Open-Meteo](https://open-meteo.com) — modelled values on a device of their own, labelled as not official MeteoSwiss data. See [Optional: air quality, UV index and pollen forecast](https://github.com/prusuino/ha_swiss_meteo#optional-air-quality-uv-index-and-pollen-forecast).
@@ -53,6 +55,7 @@
 - **Your station's climate**: the normal of the day (1991–2020), yesterday against its normal, the day's records back to the station's first year, the first frost and the first snow of the season.
 - **A forecast for your own place**: name an outdoor sensor of yours, and the integration learns how your place differs from the forecast point: corrected temperatures, a frost sensor for your own garden and the proof of how far the forecast was off.
 - **A word when the forecast changes**: name a stretch of time you care about — a barbecue, a hike — and an event fires when a new run changes the rain, the temperature or the wind to expect in it. With a notification blueprint.
+- **The sky in layers**: how much of it the low, the medium and the high clouds cover, hour by hour — low cloud dims a solar roof, a thin high veil hardly does (with the extended hourly values).
 - **Rain and frost at a glance**: the next rain as a timestamp, "rain expected" for the coming hours, "frost tonight" for the garden.
 - **Official warnings matched to your place**: the MeteoSwiss warnings (via MeteoAlarm) are tested against your forecast point itself, with a banner on the cards.
 - **Warnings for further places**: the holiday home, where your parents live, where you work — each place gets its own warning level and warning sensor, and nothing more is read than the alerts that cover it.
@@ -110,6 +113,8 @@ The integration also remembers where the rows of your point stood, so the next m
 
 ## What it provides
 
+### Weather entity and station
+
 | Entity | Description |
 |---|---|
 | `weather.swiss_meteo_<id>` | The weather entity. Condition from the MeteoSwiss symbol (day/night aware), temperature, humidity, dew point, pressure, wind, gusts and bearing from the station when one is configured (else from the forecast). **Daily forecast** for nine days: condition, high, low, precipitation and its 10–90 % range, chance of rain, wind and gusts. **Hourly forecast** (option, on by default) for the coming 200+ hours: temperature with its 10–90 % range, precipitation with its range, chance of rain, wind, gusts, bearing, cloud cover, global radiation, sunshine minutes, zero-degree level and the symbol code. Attributes: `forecast_run`, `symbol`, `symbol_meaning`, `precipitation_probability`, `zero_degree_level`, `global_radiation`, `station`, `station_time`, `station_fresh`, `precipitation_station` (with a precipitation station), and the point's `point_name`, `latitude`, `longitude` and `elevation` (so the entity can be placed on a map). |
@@ -117,6 +122,11 @@ The integration also remembers where the rows of your point stood, so the next m
 | `sensor.swiss_meteo_<id>_measured_max_today` / `_measured_min_today` | **Measured today:** the highest and the lowest temperature your weather station measured since local midnight, each with the time of the measurement as the attribute `at`. Kept from the 10-minute values that are read anyway — nothing more is read — and over a restart of Home Assistant. Unknown from midnight until the first measurement of the day, unavailable with the station's other values. |
 | `sensor.swiss_meteo_<id>_measured_precipitation_today` / `_measured_sunshine_today` | The precipitation (mm) and the sunshine duration (shown in hours) measured since local midnight, as sums of the 10-minute values; the precipitation comes from the **precipitation station** when one is chosen (the attribute `station` says which). Zero means that nothing was measured to fall or shine; until the first measurement of the day they are unknown. Attributes: `since` and the number of `measurements` in the sum. They start anew at local midnight and say so with `last_reset`, so the long-term statistics count each day once. |
 | `sensor.swiss_meteo_<id>_measured_max_gust_today` | The strongest gust measured since local midnight, in km/h, with its time as the attribute `at`. A value your station does not measure leaves its sensor unknown, as with the 10-minute values. |
+
+### Figures from the forecast
+
+| Entity | Description |
+|---|---|
 | `sensor.swiss_meteo_<id>_today_max` / `_today_min` / `_today_precipitation` | Today's high, low and precipitation from the daily forecast; the same for tomorrow (`_tomorrow_…`). |
 | `sensor.swiss_meteo_<id>_today_mean` / `_tomorrow_mean` | The day's mean temperature: the mean of the hourly values when the day is covered, else of the high and low. |
 | `sensor.swiss_meteo_<id>_heating_degree_days_today` / `_tomorrow` | Heating degree days after SIA 381/3 (12/20): 20 °C minus the mean on days with a mean below 12 °C, else 0. For heating and heat-pump automations. |
@@ -131,6 +141,11 @@ The integration also remembers where the rows of your point stood, so the next m
 | `sensor.swiss_meteo_<id>_zero_degree_level` | The zero-degree level of the running hour, in metres above sea level. Only with the **extended hourly values** switched on; disabled by default. |
 | `sensor.swiss_meteo_<id>_zero_degree_level_min_48h` | The lowest zero-degree level of the next 48 hours, with the hour it is reached as the attribute `at`. Only with the **extended hourly values** switched on; disabled by default. |
 | `sensor.swiss_meteo_<id>_cloud_cover` / `_cloud_cover_low` / `_cloud_cover_mid` / `_cloud_cover_high` | The share of sky covered in the running hour, in percent: in total, and by the low, the medium and the high clouds. The layers also stand in every hour of the hourly forecast (`cloud_coverage_low`, `_mid`, `_high`) and as attributes of the weather entity. Only with the **extended hourly values** switched on; disabled by default. |
+
+### Yes or no: what the forecast means for the day
+
+| Entity | Description |
+|---|---|
 | `binary_sensor.swiss_meteo_<id>_rain_expected` | On when rain is forecast for one of the next six hours. Attributes: next rain, amount in 6 and 24 hours, and `hours_ahead` — amount and chance of rain for the running hour and the 48 after it, which the rain triggers and conditions judge a [window of their own](https://github.com/prusuino/ha_swiss_meteo#rain-by-window-amount-and-chance) by (not recorded). |
 | `binary_sensor.swiss_meteo_<id>_strong_wind_expected` | On when the hourly forecast has gusts at or above your threshold (60 km/h by default, set in the Configure dialog) within the next six hours; the peak and its hour as attributes. For blinds and awnings. |
 | `binary_sensor.swiss_meteo_<id>_snow_expected` | On when MeteoSwiss shows snow for one of the next 24 hours, with at least 0.1 mm of precipitation in that hour; sleet does not turn it on. The amount, the first and the last hour of snow as attributes. Whether snow or rain falls near 0 °C is the least certain part of any forecast: take it as what MeteoSwiss expects, not as a promise. |
@@ -140,27 +155,62 @@ The integration also remembers where the rows of your point stood, so the next m
 | `binary_sensor.swiss_meteo_<id>_cool_night` | On when a hot day (25 °C or more) is followed by a cool night (17 °C or less before 09:00): airing at night cools the house. |
 | `binary_sensor.swiss_meteo_<id>_watering_needed` | On when today reaches 20 °C or more and less than 2 mm of rain is forecast for the next 48 hours. It looks ahead only — how much it rained before is not known to it. |
 | `binary_sensor.swiss_meteo_<id>_mowing_weather` | On from March to October while the grass is dry and today still has two dry hours in a row between 10:00 and 20:00 at 10 °C or more. The grass counts as dry when your rain gauge (or weather station) measured no precipitation in the last three hours; without a station the forecast decides alone. Attributes: the window, the dry hours and the rain of the last three hours. |
+
+### Derived from the station
+
+| Entity | Description |
+|---|---|
 | `sensor.swiss_meteo_<id>_apparent_temperature` | What the station's air feels like in the shade, all year: the apparent temperature after Steadman (as the Australian Bureau of Meteorology computes it) from temperature, humidity and wind. |
 | `sensor.swiss_meteo_<id>_pressure_trend` | The change of the station's air pressure over three hours in hPa, with the tendency as an attribute: `rising_fast`, `rising`, `steady` (less than 1 hPa), `falling`, `falling_fast` (3 hPa or more). |
 | `sensor.swiss_meteo_<id>_fog` | **Fog or low stratus at your station**, as an estimate from measurements: `none`, `fog` or `low_stratus`. See [Fog and low stratus](https://github.com/prusuino/ha_swiss_meteo#fog-and-low-stratus). Attributes: the span the top of the layer lies in (`top_min`, `top_max`, in metres), what the verdict rests on and the stations compared. Only with a weather station. |
+
+### Calendar and climate
+
+| Entity | Description |
+|---|---|
 | `calendar.swiss_meteo_<id>_calendar` | **Off by default.** A calendar of the weather that matters: the official warnings in force and announced (from their onset to their end), and the days of the forecast that are hot (30 °C or more), bring frost (a low below 0 °C) or heavy rain (20 mm or more). It shows in Home Assistant's calendar and can start automations with the trigger *Calendar event starts*. Enable it under the device's entities. |
 | `sensor.swiss_meteo_<id>_normal_temperature` | **Climate of your station:** the normal mean temperature of today's calendar day over 1991–2020 (all days within a week of it, 15 days by 30 years), with the normal high and low. Needs at least ten years of the period. |
 | `sensor.swiss_meteo_<id>_yesterday_temperature` / `_temperature_anomaly` | Yesterday's measured mean (high, low, precipitation and sunshine as attributes) and how far it was from its normal, in kelvin. Until yesterday's values are published in the morning it is the day before, the `date` attribute tells which. |
 | `sensor.swiss_meteo_<id>_record_high` / `_record_low` | The highest maximum and the lowest minimum ever measured at the station on today's calendar day, with the year — for many stations back to 1864. |
 | `sensor.swiss_meteo_<id>_first_frost` / `_first_snow` | The date of the season's first frost (minimum below 0 °C) and of the first day with snow on the ground (1 cm or more, where the station measures snow depth); the season runs from 1 July. |
 | `sensor.swiss_meteo_<id>_month_temperature` / `_month_precipitation` | The running month up to the newest measured day: its mean temperature with the normal of the same days and the difference, and its precipitation with the normal of the whole month (1991–2020) and the share reached. |
+
+### Pollen
+
+| Entity | Description |
+|---|---|
 | `sensor.swiss_meteo_<id>_pollen_birch` / `_grasses` / `_alder` / `_hazel` / `_beech` / `_ash` / `_oak` | Hourly pollen concentration (pollen/m³) of the chosen MeteoSwiss pollen station, with the day's mean and the MeteoSwiss load class (`level`) as attributes. |
 | `sensor.swiss_meteo_<id>_pollen_level` | The highest load class of the day over the seven species: none, low, moderate, high, very high (MeteoSwiss classes, from the mean daily concentration), with the class per species as attributes. |
+
+### Official warnings
+
+| Entity | Description |
+|---|---|
 | `sensor.swiss_meteo_<id>_warning_level` | The highest colour of the **official warnings** in force for the forecast point — none, yellow, orange, red (MeteoAlarm's levels; MeteoSwiss publishes its warnings through MeteoAlarm, the EUMETNET warning service). Attributes: the warnings in force and the announced ones (event, level, type, headline, description, instruction, onset, expiry, area names), counts, the next onset. Switzerland's alerts carry the warned area as polygons, so the integration matches them to your point itself — no region to pick, no key. The list of alerts is read when it changed and at least once an hour (1.7 MB on a day with 200 alerts in force); an alert that covers your point is then read in full, once (about 45 KB). The attribute `type` names the type of the most severe warning in force (`wind`, `snow_ice`, `thunderstorm`, `rain`, `flooding`, …). |
 | `binary_sensor.swiss_meteo_<id>_warning_active` | On while an official warning is in force for the point (device class *safety*), with the warnings as attributes; `active_types` lists the highest level for each type in force, e.g. `{"wind": "orange", "rain": "yellow"}`. |
 | `sensor.swiss_meteo_<id>_<place>_warning_level`, `binary_sensor.swiss_meteo_<id>_<place>_warning_active` | The same two for every [further place](https://github.com/prusuino/ha_swiss_meteo#warnings-for-further-places) added to the entry, on a device of their own named after the place. |
+
+### Radar
+
+| Entity | Description |
+|---|---|
 | `sensor.swiss_meteo_<id>_radar_rain_rate` / `_radar_rain_distance` / `_radar_rain_eta` | **Radar nowcast** from the MeteoSwiss precipitation composite (PRECIP, 1 km, every 5 minutes, 30 to 160 KB per frame): the rain rate at your point right now (mm/h, the 3×3 km maximum), the distance to the nearest rain cell within 60 km, and the estimated minutes until rain reaches the point, derived from the motion of the rain field between the last frames (0 while it rains, unknown when nothing is heading your way within two hours). An estimate of the integration, not an official nowcast — the official INCA nowcast is not open data. Can be switched off in the options. |
 | `image.swiss_meteo_<id>_radar` | The newest radar frame around the point as a 200 × 200 km picture (1 km per pixel, rain-rate colours), for the picture cards. |
 | `binary_sensor.swiss_meteo_<id>_raining` / `_rain_approaching` | Radar: on while it rains at the point (0.1 mm/h or more), and on while it rains or rain is estimated within 30 minutes. |
+
+### Optional, from Open-Meteo
+
+| Entity | Description |
+|---|---|
 | `sensor.swiss_meteo_<id>_air_quality_index` / `_air_quality_level` | **Optional, from Open-Meteo — modelled, not official MeteoSwiss data** ([details](https://github.com/prusuino/ha_swiss_meteo#optional-air-quality-uv-index-and-pollen-forecast)). The European Air Quality Index of the running hour and its band in words: good, fair, moderate, poor, very poor, extremely poor. Attributes: today's and tomorrow's maximum, and the worst band of today and tomorrow. |
 | `sensor.swiss_meteo_<id>_pm10` / `_pm2_5` / `_nitrogen_dioxide` / `_ozone` | Optional, from Open-Meteo: the modelled concentration of the running hour in µg/m³, with today's and tomorrow's maximum as attributes. |
 | `sensor.swiss_meteo_<id>_uv_index` / `_uv_index_max_today` | Optional, from Open-Meteo: the UV index of the running hour, and today's maximum with the hour it is reached, the clear-sky maximum and tomorrow's maximum as attributes. |
 | `sensor.swiss_meteo_<id>_pollen_forecast_alder` / `_birch` / `_grass` / `_mugwort` / `_olive` / `_ragweed` | Optional, from Open-Meteo: the modelled pollen concentration of the running hour (grains/m³), with today's and tomorrow's maximum and the highest value of each of the four forecast days as attributes. Olive is disabled by default; outside the season the model has no values and the sensors show *unknown*. |
+
+### Diagnostics
+
+| Entity | Description |
+|---|---|
 | `sensor.swiss_meteo_<id>_forecast_run` | When the forecast run in use was issued (diagnostic), with the parameters read and any that were missing; `restored` tells that the run was taken over from before the restart and not read again. |
 | `sensor.swiss_meteo_<id>_station_time` | Time of the newest station row (diagnostic). |
 | `sensor.swiss_meteo_<id>_traffic_today` | Megabytes the entry transferred since midnight (diagnostic), with the request count. Every feed counts: the forecast, the station, the rain gauge, the pollen station, the radar, the warnings from MeteoAlarm, Open-Meteo when switched on, and a history import. The count is kept over a restart of Home Assistant. |
@@ -452,7 +502,9 @@ animated: true
 
 With a pollen station configured, the current values carry a **pollen chip**: the day's load class and the species behind it; a click opens the pollen-level sensor. `pollen_entity` names another pollen-level sensor, `show_pollen: false` drops the chip. With official warnings on, the main, forecast and sky cards show a **warning banner** per warning in force or announced (yellow, orange or red; a click opens the warning sensor); `show_warnings: false` drops it. The main card uses the dark blue Swiss Meteo palette by default (`theme: meteo`); every card takes `theme: ha` to follow your Home Assistant theme instead of the Swiss Meteo palette, `theme: glass` for the deep-blue glass look (glowing borders, values and days as tiles, blue temperature line), and `animated: false` for still icons. Seven more cards come with the same file; the daily list and the map follow the look of the MeteoSwiss website:
 
-**Swiss Meteo – forecast** (`custom:swiss-meteo-forecast-card`): the drop-in for Home Assistant's `weather-forecast` card with the same options — current conditions on top and a row of days (symbol, low and high, precipitation) or hours (symbol, temperature, precipitation or chance of rain).
+### Swiss Meteo – forecast
+
+`custom:swiss-meteo-forecast-card`: the drop-in for Home Assistant's `weather-forecast` card with the same options — current conditions on top and a row of days (symbol, low and high, precipitation) or hours (symbol, temperature, precipitation or chance of rain).
 
 ```yaml
 type: custom:swiss-meteo-forecast-card
@@ -467,7 +519,9 @@ theme: meteo
 ```
 
 
-**Swiss Meteo – sky** (`custom:swiss-meteo-sky-card`): a glass panel on a sky with the mountain silhouette, in the Swiss Meteo palette (`theme: sky` for the blue of the Swiss Meteo banner): place and condition, the big temperature with the symbol, a row of details (humidity, wind, precipitation of the next day or hour) and a row of days (symbol, high, low) or hours (symbol, temperature, precipitation). `background: panel` draws the panel alone, for a dashboard with its own background.
+### Swiss Meteo – sky
+
+`custom:swiss-meteo-sky-card`: a glass panel on a sky with the mountain silhouette, in the Swiss Meteo palette (`theme: sky` for the blue of the Swiss Meteo banner): place and condition, the big temperature with the symbol, a row of details (humidity, wind, precipitation of the next day or hour) and a row of days (symbol, high, low) or hours (symbol, temperature, precipitation). `background: panel` draws the panel alone, for a dashboard with its own background.
 
 ```yaml
 type: custom:swiss-meteo-sky-card
@@ -483,7 +537,9 @@ background: sky        # or panel
 theme: meteo           # or ha (your Home Assistant theme), glass, sky (banner blue)
 ```
 
-**Swiss Meteo – radar** (`custom:swiss-meteo-radar-card`): the precipitation radar around your place as a loop — the last two hours of MeteoSwiss frames (every five minutes) and up to three hours of frames extrapolated along the measured motion, marked as an estimate (an hour by default; the rain field is only moved, not grown or dissolved, so the further out, the rougher it gets). On the swisstopo national map (grey or colour, free WMTS tiles that your browser loads from `wmts.geo.admin.ch`, attribution shown on the map) or, with `basemap: none`, on a plain background with the Swiss border and lakes drawn in the radar's projection. Distance rings, your place as the marker, +/− buttons to zoom from the whole region (200 km) down to your town (25 km; the radar's 1 km cells are smoothed when zoomed in), play/pause and a slider, the rain-rate legend. The radar frames come from the integration (small PNGs over the WebSocket).
+### Swiss Meteo – radar
+
+`custom:swiss-meteo-radar-card`: the precipitation radar around your place as a loop — the last two hours of MeteoSwiss frames (every five minutes) and up to three hours of frames extrapolated along the measured motion, marked as an estimate (an hour by default; the rain field is only moved, not grown or dissolved, so the further out, the rougher it gets). On the swisstopo national map (grey or colour, free WMTS tiles that your browser loads from `wmts.geo.admin.ch`, attribution shown on the map) or, with `basemap: none`, on a plain background with the Swiss border and lakes drawn in the radar's projection. Distance rings, your place as the marker, +/− buttons to zoom from the whole region (200 km) down to your town (25 km; the radar's 1 km cells are smoothed when zoomed in), play/pause and a slider, the rain-rate legend. The radar frames come from the integration (small PNGs over the WebSocket).
 
 ```yaml
 type: custom:swiss-meteo-radar-card
@@ -501,7 +557,9 @@ theme: meteo          # or ha, glass
 
 ![Radar card](docs/card-radar.png)
 
-**Swiss Meteo – daily list** (`custom:swiss-meteo-daily-card`): the nine-day list — weekday, symbol, low and high in boxes, precipitation with its 10–90 % range — with the *Wind* and *Sunshine* toggles that add the day's wind, gusts and sunshine hours to each row. `size: small` tightens the rows for a wall tablet. `theme: meteo` (default) uses the dark blue Swiss Meteo palette, `theme: ha` your Home Assistant theme.
+### Swiss Meteo – daily list
+
+`custom:swiss-meteo-daily-card`: the nine-day list — weekday, symbol, low and high in boxes, precipitation with its 10–90 % range — with the *Wind* and *Sunshine* toggles that add the day's wind, gusts and sunshine hours to each row. `size: small` tightens the rows for a wall tablet. `theme: meteo` (default) uses the dark blue Swiss Meteo palette, `theme: ha` your Home Assistant theme.
 
 ```yaml
 type: custom:swiss-meteo-daily-card
@@ -513,7 +571,9 @@ show_toggles: true
 theme: meteo
 ```
 
-**Swiss Meteo – map** (`custom:swiss-meteo-map-card`): Switzerland with a forecast pill for every configured place — symbol, name, low and high of the chosen day (`day: 0` today, `1` tomorrow, …). Add the integration once per place you want on the map; without `entities` every Swiss Meteo weather entity is shown. The outline and the lakes come from [Natural Earth](https://www.naturalearthdata.com) (public domain).
+### Swiss Meteo – map
+
+`custom:swiss-meteo-map-card`: Switzerland with a forecast pill for every configured place — symbol, name, low and high of the chosen day (`day: 0` today, `1` tomorrow, …). Add the integration once per place you want on the map; without `entities` every Swiss Meteo weather entity is shown. The outline and the lakes come from [Natural Earth](https://www.naturalearthdata.com) (public domain).
 
 ```yaml
 type: custom:swiss-meteo-map-card
@@ -522,7 +582,9 @@ show_names: true
 # entities: [weather.swiss_meteo_ab12, weather.swiss_meteo_cd34]
 ```
 
-**Swiss Meteo – Switzerland** (`custom:swiss-meteo-switzerland-card`): the whole country on the swisstopo relief, with three layers to switch between.
+### Swiss Meteo – Switzerland
+
+`custom:swiss-meteo-switzerland-card`: the whole country on the swisstopo relief, with three layers to switch between.
 
 - **Weather**: the forecast of 19 places (11 in the overview, the others appear when you zoom in or when the card is wide enough) with symbol, low and high. The row of days below the map picks one of nine days; a tap on a place shows its nine days in that row.
 - **Warnings**: every official warning in force or announced as an area in its colour (yellow, orange, red). A tap on an area names the hazard, the region and the period; where warnings overlap, further taps go through them. This layer needs the official warnings switched on in at least one entry.
@@ -548,7 +610,9 @@ theme: meteo                        # or ha, glass
 
 What it reads, and only while a card is open: the three daily forecast files of the whole country (about 0.65 MB together, at most every three hours), the radar frames of the last hour when the radar layer is shown (13 frames of 30 to 160 KB, then one every five minutes), and nothing extra for the warnings — the feed is read for your own place anyway. All of it counts in the traffic sensor of your first entry. The relief tiles are loaded by your browser directly from swisstopo and do not pass through Home Assistant.
 
-**Swiss Meteo – climate** (`custom:swiss-meteo-climate-card`): the climate stripes of your station — one stripe per year since the station started, blue for years colder and red for years warmer than the reference mean. The reference is the mean of 1961–1990 when the station covers at least twenty of those years, else the mean of all its years; the darkest colours stand for 2.4 K or more. A year counts when the station measured on at least 350 days, other years are grey. Tap a stripe (or move the mouse over it) for the year, its mean and the difference. Below the stripes the running month: its mean against the normal of the same days and its precipitation against the normal of the whole month. The entry needs a station; nothing is read for the card, the figures come from the table kept from the station's archive.
+### Swiss Meteo – climate
+
+`custom:swiss-meteo-climate-card`: the climate stripes of your station — one stripe per year since the station started, blue for years colder and red for years warmer than the reference mean. The reference is the mean of 1961–1990 when the station covers at least twenty of those years, else the mean of all its years; the darkest colours stand for 2.4 K or more. A year counts when the station measured on at least 350 days, other years are grey. Tap a stripe (or move the mouse over it) for the year, its mean and the difference. Below the stripes the running month: its mean against the normal of the same days and its precipitation against the normal of the whole month. The entry needs a station; nothing is read for the card, the figures come from the table kept from the station's archive.
 
 ```yaml
 type: custom:swiss-meteo-climate-card
