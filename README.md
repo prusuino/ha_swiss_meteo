@@ -31,6 +31,8 @@
 | **Nothing hidden** | open data only, no API key; about 10 MB a day for the hourly forecast, shown by a traffic sensor |
 | **Set up in a minute** | from your Home Assistant location; English, German, French and Italian |
 
+**One of a family, each part on its own.** Swiss Meteo covers the weather. What lies next to it comes as an integration of its own, to add only if you need it: the SLF avalanche bulletin and snow stations ([Swiss Avalanche Bulletin](https://github.com/prusuino/ha_swiss_avalanche_bulletin)), hail warnings that raise your blinds ([Swiss Hail Protection](https://github.com/prusuino/ha_swiss_hail_protection)), rivers, lakes and flood levels ([Swiss Waters](https://github.com/prusuino/ha_swiss_waters)), Alertswiss ([Swiss Public Alerts](https://github.com/prusuino/ha_swiss_public_alerts)), earthquakes ([Swiss Earthquakes](https://github.com/prusuino/ha_swiss_earthquakes)) and the PV forecast from the same MeteoSwiss data ([Swiss Solar Forecast](https://github.com/prusuino/ha_swiss_solar_forecast)). [All of them](#related-integrations) are listed below.
+
 ![Main card](docs/card-main.png)
 
 [![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_swiss_meteo&category=integration)
