@@ -63,6 +63,9 @@
 - **Rain and frost at a glance**: the next rain as a timestamp, "rain expected" for the coming hours, "frost tonight" for the garden.
 - **Official warnings matched to your place**: the MeteoSwiss warnings (via MeteoAlarm) are tested against your forecast point itself, with a banner on the cards.
 - **Warnings for further places**: the holiday home, where your parents live, where you work — each place gets its own warning level and warning sensor, and nothing more is read than the alerts that cover it.
+- **Weather where a person is**: name a person or a device tracker, and the minutes until rain and the official warnings are told for where that person is right now. The position never leaves Home Assistant.
+- **Airing by the numbers**: a room's own sensors against the weather station, in grams of water per cubic metre: whether opening the window dries the room, whether it cools it, and the humidity to expect afterwards.
+- **Slippery ground ahead**: a sensor for freezing hours with snow, freezing rain or wet ground that freezes again, with the cause and the first hour.
 - **Pollen with the MeteoSwiss load classes**: seven species from the nearest of the 15 pollen stations.
 - **Rain from a gauge nearby**: MeteoSwiss runs about 140 automatic rain gauges besides its weather stations. Where one is closer to you, the measured precipitation comes from it.
 - **Optional: air quality, UV index and pollen forecast**: a switch (off by default) adds them from Open-Meteo — modelled values on a device of their own, labelled as not official MeteoSwiss data.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.18.0 — 2026-12-22
 
 - **New: weather where a person is.** On an entry, **Add a person to follow** names a person or a device tracker. The rain on the radar and the official warnings are then told for where that person is, and move with them: a device *Weather with <name>* with the minutes until rain, *Rain approaching*, the warning level and *Warning active*. The warning triggers and the warning condition take the two warning entities as well. Nothing more is read for it — the radar composite and the list of warnings cover the whole country — and the position never leaves Home Assistant. Up to five persons per entry.
 - **New: airing.** On an entry, **Add a room for airing** names a room and the temperature and humidity sensor that measure it. The room is compared with the entry's weather station in grams of water per cubic metre: *Airing dries* is on while the air outside holds at least 1 g/m³ less water than the room, *Airing cools* while a room of 24 °C or more has air at least 2 °C cooler outside, and *Humidity after airing* tells the relative humidity the room tends to with the outdoor air let in. Nothing is read for it. Up to ten rooms per entry; needs a weather station.
