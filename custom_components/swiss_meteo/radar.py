@@ -41,13 +41,14 @@ from typing import Any
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .issues import IssueReporter
 from .const import CONF_POINT_LAT, CONF_POINT_LON, CONF_RADAR_WEB, DATA_BASE, DOMAIN, STAC_BASE, USER_AGENT
+from .follow import followers
 from .radar_web import MAX_MINUTES as WEB_MAX_MINUTES, TYPE_PALETTE, TYPES, WebRadar
 from .traffic import Account
 
@@ -190,6 +191,14 @@ def crop_field(field: array[float], r0: int, c0: int) -> array[float]:
 
 def decode_crop(raw: bytes, r0: int, c0: int) -> array[float]:
     return crop_field(decode_field(raw), r0, c0)
+
+
+def decode_frame(raw: bytes, r0: int, c0: int, whole: bool) -> tuple[array[float], array[float] | None]:
+    """The crop around (r0, c0) and, when `whole` is asked for, the whole
+    field as 32-bit floats (1.8 MB) with 0 where there is no rain or no
+    data: what a place elsewhere in the country is judged from."""
+    field = decode_field(raw)
+    return crop_field(field, r0, c0), (array("f", (v if v == v and v > 0 else 0.0 for v in field)) if whole else None)
 
 
 @dataclass
@@ -411,6 +420,12 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         self._named: dict[datetime, str] = {}  # slot -> URL, as the catalogue lists it
         self._catalogue_at: datetime | None = None
         self._backfill: asyncio.Task[None] | None = None
+        # The persons of the entry: where each is in the composite (None while
+        # unknown or outside it), the two newest whole fields to judge them
+        # from, and what the radar says where they are.
+        self._spots: dict[str, tuple[int, int] | None] = {follower.key: None for follower in followers(entry)}
+        self._fields: list[tuple[datetime, array[float]]] = []
+        self.spots: dict[str, RadarData | None] = {}
         if not (0 <= self.row < ROWS and 0 <= self.col < COLS):
             raise ValueError("point outside the radar composite")
         # The forecast of the MeteoSwiss website, only where the entry asks for it.
@@ -454,9 +469,45 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         if raw is None:
             self._missing.add(ts)
             return False
-        crop = await self.hass.async_add_executor_job(decode_crop, raw, self.row, self.col)
+        # a whole field is kept for the persons when it is one of the two newest
+        whole = bool(self._spots) and (len(self._fields) < 2 or ts > self._fields[0][0])
+        crop, field = await self.hass.async_add_executor_job(decode_frame, raw, self.row, self.col, whole)
         self._add(Frame(ts=ts, crop=crop))
+        if field is not None:
+            self._fields = sorted([*self._fields, (ts, field)], key=lambda kept: kept[0])[-2:]
         return True
+
+    # ------------------------------------------------------------ persons
+
+    @callback
+    def async_move_spot(self, key: str, position: tuple[float, float] | None) -> None:
+        """A person of the entry is somewhere else (None: nobody knows where)."""
+        if key not in self._spots:
+            return
+        pixel: tuple[int, int] | None = None
+        if position is not None:
+            row, col = pixel_of(*position)
+            if 0 <= row < ROWS and 0 <= col < COLS:
+                pixel = (row, col)
+        self._spots[key] = pixel
+
+    def _analyse_spots(self, now: datetime) -> dict[str, RadarData | None]:
+        """The radar where each person is, from the whole fields held."""
+        out: dict[str, RadarData | None] = {}
+        for key, pixel in self._spots.items():
+            if pixel is None or not self._fields:
+                out[key] = None
+                continue
+            out[key] = analyse([Frame(ts=ts, crop=crop_field(field, pixel[0], pixel[1])) for ts, field in self._fields], now)
+        return out
+
+    async def async_spots_moved(self) -> None:
+        """Somebody moved: tell the rain for where they are now, without
+        waiting for the next frame."""
+        if not self._spots or not self._fields:
+            return
+        self.spots = await self.hass.async_add_executor_job(self._analyse_spots, dt_util.utcnow())
+        self.async_update_listeners()
 
     async def _load_newest(self, session: aiohttp.ClientSession, want: datetime) -> bool:
         """The newest of the last three slots that is published."""
@@ -531,6 +582,8 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         cutoff = now - timedelta(minutes=HISTORY_MINUTES + 10)
         self._missing = {ts for ts in self._missing if ts >= cutoff}
         self._named = {ts: url for ts, url in self._named.items() if ts >= cutoff}
+        if self._spots:
+            self.spots = await self.hass.async_add_executor_job(self._analyse_spots, now)
         return await self.hass.async_add_executor_job(analyse, list(self._frames), now)
 
     async def _fill_history(self) -> None:

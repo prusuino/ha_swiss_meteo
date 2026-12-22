@@ -176,6 +176,62 @@
         "cannot_connect": "The MeteoSwiss open data could not be read. Check the connection and try again.",
         "no_match": "No place matches this text; try the postal code or another spelling."
       }
+    },
+    "room": {
+      "initiate_flow": {
+        "user": "Add a room for airing",
+        "reconfigure": "Change this room"
+      },
+      "entry_type": "Room for airing",
+      "step": {
+        "user": {
+          "title": "A room for airing",
+          "description": "Is the air outside drier than the air of this room, and is it cooler? Relative humidity does not say: cold air at 90 % holds less water than room air at 50 %. So the room is compared with the entry's weather station in grams of water per cubic metre. Name the room and choose the two sensors that measure it. It gets a device of its own with three entities: airing dries the room, airing cools the room, and the humidity the room tends to when the outdoor air is let in. Nothing is read for this, and the answer is about now: MeteoSwiss publishes no humidity forecast as open data.",
+          "data": {
+            "name": "Name of the room",
+            "temperature": "Temperature sensor of the room",
+            "humidity": "Humidity sensor of the room"
+          }
+        },
+        "reconfigure": {
+          "title": "Change the room",
+          "description": "Another name or other sensors. The three entities of the room keep their ids and history.",
+          "data": {
+            "name": "Name of the room",
+            "temperature": "Temperature sensor of the room",
+            "humidity": "Humidity sensor of the room"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "A room with these two sensors is already set up for this entry.",
+        "no_station": "This entry has no weather station, so the air outside is not known. Choose a station under Configure first.",
+        "too_many_rooms": "An entry takes at most ten rooms.",
+        "reconfigure_successful": "The room was changed."
+      },
+      "error": {
+        "no_name": "Give the room a name."
+      }
+    },
+    "person": {
+      "initiate_flow": {
+        "user": "Add a person to follow"
+      },
+      "entry_type": "Person to follow",
+      "step": {
+        "user": {
+          "title": "Weather where a person is",
+          "description": "The rain on the radar and the official warnings can be told for where a person is, moving with them: rain in 15 minutes on the way home, a thunderstorm warning where your daughter is. Choose a person or a device tracker. It gets a device of its own with up to four entities: minutes until rain, rain approaching, the warning level and a yes/no sensor for a warning in force; the warning triggers work for it too. Nothing more is read for this, and the position never leaves Home Assistant: it is tested against the radar image and the list of warnings of the whole country, which are read anyway.",
+          "data": {
+            "entity": "Person or device tracker"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "This person is already followed by this entry.",
+        "nothing_to_follow": "Radar and official warnings are both switched off for this entry. Switch one of them on under Configure first.",
+        "too_many_persons": "An entry follows at most five persons."
+      }
     }
   },
   "triggers": {
@@ -1121,6 +1177,9 @@
       },
       "watched_windows": {
         "name": "Watched Windows"
+      },
+      "airing_humidity": {
+        "name": "Humidity After Airing"
       }
     },
     "binary_sensor": {
@@ -1162,6 +1221,15 @@
       },
       "local_frost_tonight": {
         "name": "Frost Tonight (Local)"
+      },
+      "slippery_expected": {
+        "name": "Slippery Conditions Expected"
+      },
+      "airing_dries": {
+        "name": "Airing Dries"
+      },
+      "airing_cools": {
+        "name": "Airing Cools"
       }
     },
     "image": {

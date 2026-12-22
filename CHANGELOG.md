@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **New: weather where a person is.** On an entry, **Add a person to follow** names a person or a device tracker. The rain on the radar and the official warnings are then told for where that person is, and move with them: a device *Weather with <name>* with the minutes until rain, *Rain approaching*, the warning level and *Warning active*. The warning triggers and the warning condition take the two warning entities as well. Nothing more is read for it — the radar composite and the list of warnings cover the whole country — and the position never leaves Home Assistant. Up to five persons per entry.
+- **New: airing.** On an entry, **Add a room for airing** names a room and the temperature and humidity sensor that measure it. The room is compared with the entry's weather station in grams of water per cubic metre: *Airing dries* is on while the air outside holds at least 1 g/m³ less water than the room, *Airing cools* while a room of 24 °C or more has air at least 2 °C cooler outside, and *Humidity after airing* tells the relative humidity the room tends to with the outdoor air let in. Nothing is read for it. Up to ten rooms per entry; needs a weather station.
+- **New: slippery ground.** *Slippery Conditions Expected* turns on when, within the next 18 hours, the forecast has an hour at 0.5 °C or below with precipitation in it (snow, or rain that freezes on the ground) or with precipitation in the six hours before it (what lies freezes over). A cold, dry night leaves it off. The first and the last such hour, the cause and the lowest temperature are attributes. It is a hint from the forecast of the air, the road itself is not measured.
+
 ## 1.17.0 — 2026-12-19
 
 - **New: the cloud layers.** With the *extended hourly values* switched on, the forecast now tells how much of the sky the low, the medium and the high clouds cover: four sensors (*Cloud Cover*, *Low*, *Medium* and *High Cloud Cover*, in percent, disabled by default) for the running hour, and `cloud_coverage_low`, `cloud_coverage_mid` and `cloud_coverage_high` in every hour of the hourly forecast and as attributes of the weather entity. Low cloud is what dims a solar roof and hides the stars; a thin high veil does much less. Nothing more is read for it: the three series were fetched already, for the total cover.

@@ -1,6 +1,6 @@
 """Binary sensors: rain expected within the next hours, frost tonight and
 the everyday questions — laundry weather, frozen windscreen tomorrow
-morning, cool night after a hot day, watering needed (all from the hourly
+morning, slippery ground, cool night after a hot day, watering needed (all from the hourly
 forecast; without it they stay unavailable) — and an official warning in
 force (from the MeteoAlarm feed)."""
 from __future__ import annotations
@@ -35,6 +35,9 @@ from .derived import (
     ATTR_RAIN_HOURS,
     RAIN_THRESHOLD_MM,
     RAIN_WINDOW_HOURS,
+    SLIPPERY_MAX_TEMPERATURE,
+    SLIPPERY_WET_HOURS,
+    SLIPPERY_WINDOW_HOURS,
     SNOW_THRESHOLD_MM,
     SNOW_WINDOW_HOURS,
     WATERING_HOURS,
@@ -49,11 +52,14 @@ from .derived import (
     next_rain,
     night_minimum,
     rain_hours,
+    slippery_ahead,
     snow_ahead,
     todays_high,
     window_sum,
 )
-from .device import device_info, entry_suffix, place_device_info
+from .airing import COOLS_FROM, COOLS_MARGIN, DRIES_MARGIN, AiringEntity, Room, rooms
+from .device import device_info, entry_suffix, person_device_info, place_device_info, room_device_info
+from .follow import Follower, followers
 from .local import LocalCoordinator
 from .meteoalarm import ATTR_ACTIVE_TYPES, Place, WarningsCoordinator, WarningsData
 from .radar import RadarCoordinator
@@ -70,7 +76,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     entities: list[BinarySensorEntity] = []
     if data.forecast.hourly_enabled:
         entities += [RainExpectedSensor(hass, entry, data.forecast), FrostTonightSensor(hass, entry, data.forecast), StrongWindExpectedSensor(hass, entry, data.forecast), SnowExpectedSensor(hass, entry, data.forecast)]
-        entities += [cls(hass, entry, data.forecast) for cls in (LaundryWeatherSensor, FrozenWindscreenSensor, CoolNightSensor, WateringNeededSensor)]
+        entities += [cls(hass, entry, data.forecast) for cls in (LaundryWeatherSensor, FrozenWindscreenSensor, SlipperySensor, CoolNightSensor, WateringNeededSensor)]
         entities.append(MowingWeatherSensor(hass, entry, data.forecast, data.precip or data.station))
     if data.local is not None:
         entities.append(LocalFrostTonightSensor(hass, entry, data.local))
@@ -81,6 +87,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     if data.radar is not None:
         entities += [RainingSensor(hass, entry, data.radar), RainApproachingSensor(hass, entry, data.radar)]
     async_add_entities(entities)
+    if data.station is not None:
+        for room in rooms(entry):
+            async_add_entities(
+                [AiringDriesSensor(hass, entry, data.station, room), AiringCoolsSensor(hass, entry, data.station, room)], config_subentry_id=room.key
+            )
+    for follower in followers(entry):
+        with_person: list[BinarySensorEntity] = []
+        if data.radar is not None:
+            with_person.append(PersonRainApproachingSensor(hass, entry, data.radar, follower))
+        if data.warnings is not None:
+            with_person.append(PersonWarningActiveSensor(hass, entry, data.warnings, follower))
+        async_add_entities(with_person, config_subentry_id=follower.key)
 
 
 class _Base(CoordinatorEntity[ForecastCoordinator], BinarySensorEntity):
@@ -315,6 +333,25 @@ class PlaceWarningActiveSensor(WarningActiveSensor):
         return data.places.get(self._place.key) if data else None
 
 
+class PersonWarningActiveSensor(WarningActiveSensor):
+    """The same where a person of the entry is, on the device of that
+    person and moving with them. Unknown while nobody knows where the
+    person is. Its unique id ends like the one of the forecast point, so
+    the warning triggers and the condition take it as well."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: WarningsCoordinator, follower: Follower) -> None:
+        super().__init__(hass, entry, coordinator)
+        self._key = follower.key
+        self._attr_unique_id = f"{entry.entry_id}_{follower.key}_warning_active"
+        self._attr_device_info = person_device_info(hass, entry, follower.key, follower.name)
+        self.entity_id = f"binary_sensor.{DOMAIN}_{entry_suffix(entry)}_{slugify(follower.name)}_warning_active"
+
+    @property
+    def _warnings(self) -> WarningsData | None:
+        data = self.coordinator.data
+        return data.places.get(self._key) if data else None
+
+
 class _RadarBinary(CoordinatorEntity[RadarCoordinator], BinarySensorEntity):
     _attr_has_entity_name = True
     _attr_attribution = ATTRIBUTION
@@ -361,6 +398,88 @@ class RainApproachingSensor(_RadarBinary):
     @property
     def is_on(self) -> bool | None:
         return self.coordinator.data.approaching if self.coordinator.data else None
+
+
+class PersonRainApproachingSensor(CoordinatorEntity[RadarCoordinator], BinarySensorEntity):
+    """On while it rains where a person of the entry is, or rain is
+    estimated to reach them within 30 minutes. Unknown while nobody knows
+    where the person is, or they are outside the radar composite."""
+
+    _attr_has_entity_name = True
+    _attr_attribution = ATTRIBUTION
+    _attr_device_class = BinarySensorDeviceClass.MOISTURE
+    _attr_translation_key = "rain_approaching"
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: RadarCoordinator, follower: Follower) -> None:
+        super().__init__(coordinator)
+        self._key = follower.key
+        self._attr_unique_id = f"{entry.entry_id}_{follower.key}_rain_approaching"
+        self._attr_device_info = person_device_info(hass, entry, follower.key, follower.name)
+        self.entity_id = f"binary_sensor.{DOMAIN}_{entry_suffix(entry)}_{slugify(follower.name)}_rain_approaching"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.fresh
+
+    @property
+    def is_on(self) -> bool | None:
+        d = self.coordinator.spots.get(self._key)
+        return d.approaching if d is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self.coordinator.spots.get(self._key)
+        if d is None:
+            return {}
+        return {"raining": d.raining, "rain_rate": d.rate, "nearest_rain_km": d.nearest_km, "eta_min": d.eta_min, "speed_kmh": d.speed_kmh, "direction": d.direction, "radar_time": d.frame_ts.isoformat()}
+
+
+class _AiringBinary(AiringEntity, BinarySensorEntity):
+    _attr_has_entity_name = True
+    _attr_attribution = ATTRIBUTION
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: StationCoordinator, room: Room, key: str) -> None:
+        super().__init__(coordinator)
+        self._room = room
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{room.key}_{key}"
+        self._attr_device_info = room_device_info(hass, entry, room.key, room.name)
+        self.entity_id = f"binary_sensor.{DOMAIN}_{entry_suffix(entry)}_{slugify(room.name)}_{key}"
+
+
+class AiringDriesSensor(_AiringBinary):
+    """On while the air outside holds at least 1 g/m³ less water than the
+    air of the room: letting it in dries the room. The air outside is the
+    one the entry's weather station measures."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: StationCoordinator, room: Room) -> None:
+        super().__init__(hass, entry, coordinator, room, "airing_dries")
+
+    @property
+    def is_on(self) -> bool | None:
+        airing = self._airing
+        return airing.dries if airing is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {**super().extra_state_attributes, "margin": DRIES_MARGIN}
+
+
+class AiringCoolsSensor(_AiringBinary):
+    """On while the room is at 24 °C or more and the air outside is at
+    least 2 °C cooler: letting it in cools the room."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: StationCoordinator, room: Room) -> None:
+        super().__init__(hass, entry, coordinator, room, "airing_cools")
+
+    @property
+    def is_on(self) -> bool | None:
+        airing = self._airing
+        return airing.cools if airing is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {**super().extra_state_attributes, "warm_room_from": COOLS_FROM, "margin": COOLS_MARGIN}
 
 
 class LaundryWeatherSensor(_Base):
@@ -468,6 +587,44 @@ class FrozenWindscreenSensor(_Base):
             "morning_minimum": low[1] if low else None,
             "morning_minimum_at": dt_util.as_local(low[0]).isoformat() if low else None,
         }
+
+
+class SlipperySensor(_Base):
+    """On when the ground may be slippery within the next 18 hours: an hour
+    at 0.5 °C or below with precipitation in it (snow, or rain that
+    freezes), or with precipitation in the six hours before it (what lies
+    freezes over). A cold, dry night leaves it off. A hint from the forecast
+    of the air: the road itself is not measured."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator) -> None:
+        super().__init__(hass, entry, coordinator, "slippery_expected")
+
+    @property
+    def is_on(self) -> bool | None:
+        snap = self.coordinator.data
+        ahead = slippery_ahead(snap) if snap is not None else None
+        return None if ahead is None else ahead["hours"] > 0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        snap = self.coordinator.data
+        ahead = slippery_ahead(snap) if snap is not None else None
+        attrs: dict[str, Any] = {
+            "window_hours": SLIPPERY_WINDOW_HOURS,
+            "max_temperature": SLIPPERY_MAX_TEMPERATURE,
+            "wet_hours_before": SLIPPERY_WET_HOURS,
+        }
+        if ahead is None:
+            return attrs
+        attrs["slippery_hours"] = ahead["hours"]
+        attrs["lowest_temperature"] = ahead["lowest"]
+        attrs["cause"] = ahead["kind"]
+        attrs["causes"] = ahead["kinds"]
+        if ahead["first"] is not None:
+            attrs["first_slippery"] = dt_util.as_local(ahead["first"]).isoformat()
+            attrs["last_slippery"] = dt_util.as_local(ahead["last"]).isoformat()
+            attrs["hours_until_slippery"] = max(0, round((ahead["first"] - dt_util.utcnow()).total_seconds() / 3600))
+        return attrs
 
 
 class CoolNightSensor(_Base):

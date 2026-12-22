@@ -176,6 +176,62 @@
         "cannot_connect": "Die Open Data von MeteoSchweiz konnten nicht gelesen werden. Verbindung prüfen und erneut versuchen.",
         "no_match": "Kein Ort passt zu diesem Text; versuche die PLZ oder eine andere Schreibweise."
       }
+    },
+    "room": {
+      "initiate_flow": {
+        "user": "Raum zum Lüften hinzufügen",
+        "reconfigure": "Diesen Raum ändern"
+      },
+      "entry_type": "Raum zum Lüften",
+      "step": {
+        "user": {
+          "title": "Ein Raum zum Lüften",
+          "description": "Ist die Luft draussen trockener als die Luft in diesem Raum, und ist sie kühler? Die relative Feuchte sagt das nicht: Kalte Luft mit 90 % enthält weniger Wasser als Raumluft mit 50 %. Deshalb wird der Raum mit der Wetterstation des Eintrags in Gramm Wasser pro Kubikmeter verglichen. Gib dem Raum einen Namen und wähle die zwei Fühler, die ihn messen. Er erhält ein eigenes Gerät mit drei Entitäten: Lüften trocknet den Raum, Lüften kühlt den Raum und die Feuchte, auf die der Raum zugeht, wenn die Aussenluft hereinkommt. Dafür wird nichts abgerufen, und die Antwort gilt für jetzt: MeteoSchweiz veröffentlicht keine Feuchteprognose als Open Data.",
+          "data": {
+            "name": "Name des Raums",
+            "temperature": "Temperaturfühler des Raums",
+            "humidity": "Feuchtefühler des Raums"
+          }
+        },
+        "reconfigure": {
+          "title": "Raum ändern",
+          "description": "Ein anderer Name oder andere Fühler. Die drei Entitäten des Raums behalten ihre IDs und ihren Verlauf.",
+          "data": {
+            "name": "Name des Raums",
+            "temperature": "Temperaturfühler des Raums",
+            "humidity": "Feuchtefühler des Raums"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Ein Raum mit diesen zwei Fühlern ist für diesen Eintrag bereits eingerichtet.",
+        "no_station": "Dieser Eintrag hat keine Wetterstation, die Aussenluft ist also nicht bekannt. Wähle zuerst unter Konfigurieren eine Station.",
+        "too_many_rooms": "Ein Eintrag nimmt höchstens zehn Räume auf.",
+        "reconfigure_successful": "Der Raum wurde geändert."
+      },
+      "error": {
+        "no_name": "Gib dem Raum einen Namen."
+      }
+    },
+    "person": {
+      "initiate_flow": {
+        "user": "Person hinzufügen, der das Wetter folgt"
+      },
+      "entry_type": "Person, der das Wetter folgt",
+      "step": {
+        "user": {
+          "title": "Wetter dort, wo eine Person ist",
+          "description": "Der Regen auf dem Radar und die amtlichen Warnungen lassen sich für den Aufenthaltsort einer Person angeben und wandern mit ihr mit: Regen in 15 Minuten auf dem Heimweg, eine Gewitterwarnung dort, wo deine Tochter gerade ist. Wähle eine Person oder einen Geräte-Tracker. Sie erhält ein eigenes Gerät mit bis zu vier Entitäten: Minuten bis zum Regen, Regen zieht auf, die Warnstufe und ein Ja/Nein-Sensor für eine geltende Warnung; die Warn-Auslöser funktionieren auch dafür. Dafür wird nichts zusätzlich abgerufen, und der Standort verlässt Home Assistant nie: Er wird gegen das Radarbild und die Warnliste der ganzen Schweiz geprüft, die ohnehin gelesen werden.",
+          "data": {
+            "entity": "Person oder Geräte-Tracker"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Dieser Person folgt dieser Eintrag bereits.",
+        "nothing_to_follow": "Radar und amtliche Warnungen sind für diesen Eintrag beide ausgeschaltet. Schalte zuerst unter Konfigurieren eines davon ein.",
+        "too_many_persons": "Ein Eintrag folgt höchstens fünf Personen."
+      }
     }
   },
   "triggers": {
@@ -1121,6 +1177,9 @@
       },
       "watched_windows": {
         "name": "Beobachtete Zeitfenster"
+      },
+      "airing_humidity": {
+        "name": "Feuchte nach dem Lüften"
       }
     },
     "binary_sensor": {
@@ -1162,6 +1221,15 @@
       },
       "local_frost_tonight": {
         "name": "Frost heute Nacht (lokal)"
+      },
+      "slippery_expected": {
+        "name": "Glätte erwartet"
+      },
+      "airing_dries": {
+        "name": "Lüften trocknet"
+      },
+      "airing_cools": {
+        "name": "Lüften kühlt"
       }
     },
     "image": {

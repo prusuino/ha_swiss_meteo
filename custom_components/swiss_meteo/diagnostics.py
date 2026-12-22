@@ -29,7 +29,9 @@ from .const import (
     CONF_STATION_NAME,
     USER_AGENT,
 )
+from .airing import read_room, rooms
 from .coordinator import EntryData, Series
+from .follow import followers
 
 
 REDACTED = "**REDACTED**"
@@ -89,7 +91,22 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     local = data.local if data else None
     watches = data.watches if data else None
     learned = local.data.learned if local and local.data else None
+    follow = data.follow if data else None
     return {
+        # how many, and whether they can be judged; which rooms, which sensors
+        # and which persons stay out, and so does where anybody is
+        "rooms": {
+            "count": len(rooms(entry)),
+            "readable": sum(1 for room in rooms(entry) if read_room(hass, room, station) is not None) if station else None,
+        },
+        "persons": {
+            "count": len(followers(entry)),
+            "located": sum(1 for follower in follow.followers if follow.position(follower.key) is not None) if follow else None,
+            "radar": sum(1 for found in radar.spots.values() if found is not None) if radar else None,
+            "warnings_matching": [len(warnings.data.places[follower.key].items) for follower in follow.followers if follower.key in warnings.data.places]
+            if follow and warnings and warnings.data
+            else None,
+        },
         # the names of the windows are the user's own words and stay out
         "watched_windows": {
             "enabled": watches is not None,
@@ -134,7 +151,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "matching": [{"event": w.event, "level": w.level, "type": w.type_key, "upcoming": w.upcoming} for w in warnings.data.items] if warnings and warnings.data else None,
             # further places: how many, and what was found there; their names and coordinates stay out
             "places": len(warnings.places) if warnings else None,
-            "places_matching": [len(found.items) for found in warnings.data.places.values()] if warnings and warnings.data else None,
+            "places_matching": [len(warnings.data.places[place.key].items) for place in warnings.places if place.key in warnings.data.places] if warnings and warnings.data else None,
         },
         "open_meteo": {
             "enabled": open_meteo is not None,

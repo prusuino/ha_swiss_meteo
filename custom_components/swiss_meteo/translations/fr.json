@@ -176,6 +176,62 @@
         "cannot_connect": "Les données ouvertes de MétéoSuisse n'ont pas pu être lues. Vérifiez la connexion et réessayez.",
         "no_match": "Aucune localité ne correspond à ce texte ; essayez le NPA ou une autre orthographe."
       }
+    },
+    "room": {
+      "initiate_flow": {
+        "user": "Ajouter une pièce à aérer",
+        "reconfigure": "Modifier cette pièce"
+      },
+      "entry_type": "Pièce à aérer",
+      "step": {
+        "user": {
+          "title": "Une pièce à aérer",
+          "description": "L'air extérieur est-il plus sec que celui de cette pièce, et plus frais ? L'humidité relative ne le dit pas : de l'air froid à 90 % contient moins d'eau que l'air d'une pièce à 50 %. La pièce est donc comparée à la station météo de l'entrée en grammes d'eau par mètre cube. Donnez un nom à la pièce et choisissez les deux capteurs qui la mesurent. Elle reçoit son propre appareil avec trois entités : aérer assèche la pièce, aérer rafraîchit la pièce, et l'humidité vers laquelle tend la pièce quand l'air extérieur y entre. Rien n'est lu pour cela, et la réponse vaut pour maintenant : MétéoSuisse ne publie pas de prévision d'humidité en open data.",
+          "data": {
+            "name": "Nom de la pièce",
+            "temperature": "Capteur de température de la pièce",
+            "humidity": "Capteur d'humidité de la pièce"
+          }
+        },
+        "reconfigure": {
+          "title": "Modifier la pièce",
+          "description": "Un autre nom ou d'autres capteurs. Les trois entités de la pièce gardent leurs identifiants et leur historique.",
+          "data": {
+            "name": "Nom de la pièce",
+            "temperature": "Capteur de température de la pièce",
+            "humidity": "Capteur d'humidité de la pièce"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Une pièce avec ces deux capteurs est déjà configurée pour cette entrée.",
+        "no_station": "Cette entrée n'a pas de station météo, l'air extérieur n'est donc pas connu. Choisissez d'abord une station sous Configurer.",
+        "too_many_rooms": "Une entrée accepte au plus dix pièces.",
+        "reconfigure_successful": "La pièce a été modifiée."
+      },
+      "error": {
+        "no_name": "Donnez un nom à la pièce."
+      }
+    },
+    "person": {
+      "initiate_flow": {
+        "user": "Ajouter une personne à suivre"
+      },
+      "entry_type": "Personne à suivre",
+      "step": {
+        "user": {
+          "title": "La météo là où se trouve une personne",
+          "description": "La pluie du radar et les alertes officielles peuvent être données pour l'endroit où se trouve une personne, et la suivent : pluie dans 15 minutes sur le chemin du retour, une alerte d'orage là où se trouve votre fille. Choisissez une personne ou un traceur d'appareil. Elle reçoit son propre appareil avec jusqu'à quatre entités : minutes avant la pluie, pluie en approche, le niveau d'alerte et un capteur oui/non pour une alerte en vigueur ; les déclencheurs d'alerte fonctionnent aussi pour elle. Rien de plus n'est lu pour cela, et la position ne quitte jamais Home Assistant : elle est comparée à l'image radar et à la liste des alertes de tout le pays, qui sont lues de toute façon.",
+          "data": {
+            "entity": "Personne ou traceur d'appareil"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Cette personne est déjà suivie par cette entrée.",
+        "nothing_to_follow": "Le radar et les alertes officielles sont tous deux désactivés pour cette entrée. Activez d'abord l'un des deux sous Configurer.",
+        "too_many_persons": "Une entrée suit au plus cinq personnes."
+      }
     }
   },
   "triggers": {
@@ -1121,6 +1177,9 @@
       },
       "watched_windows": {
         "name": "Plages horaires surveillées"
+      },
+      "airing_humidity": {
+        "name": "Humidité après aération"
       }
     },
     "binary_sensor": {
@@ -1162,6 +1221,15 @@
       },
       "local_frost_tonight": {
         "name": "Gel cette nuit (local)"
+      },
+      "slippery_expected": {
+        "name": "Risque de verglas"
+      },
+      "airing_dries": {
+        "name": "Aérer assèche"
+      },
+      "airing_cools": {
+        "name": "Aérer rafraîchit"
       }
     },
     "image": {

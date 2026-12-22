@@ -69,7 +69,9 @@ from .watch import WatchManager
 from .local import LEAD, READY_AFTER, SCORE_DAYS, TEMPERATURE, LocalCoordinator, LocalData
 from .measured import Extreme, MeasuredToday
 from .ogd import GUST_COLUMN, SUNSHINE_COLUMN, TEMPERATURE_COLUMN
-from .device import device_info, entry_suffix, open_meteo_device_info, place_device_info, station_choice
+from .airing import AiringEntity, Room, rooms
+from .device import device_info, entry_suffix, open_meteo_device_info, person_device_info, place_device_info, room_device_info, station_choice
+from .follow import Follower, followers
 from .derived import (
     HDD_BASE,
     HDD_THRESHOLD,
@@ -186,6 +188,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     entities.append(ForecastRunSensor(hass, entry, data.forecast))
     entities.append(TrafficSensor(hass, entry, data.forecast))
     async_add_entities(entities)
+    if data.station is not None:
+        for room in rooms(entry):
+            async_add_entities([AiringHumiditySensor(hass, entry, data.station, room)], config_subentry_id=room.key)
+    for follower in followers(entry):
+        with_person: list[SensorEntity] = []
+        if data.radar is not None:
+            with_person.append(PersonRainEtaSensor(hass, entry, data.radar, follower))
+        if data.warnings is not None:
+            with_person.append(PersonWarningLevelSensor(hass, entry, data.warnings, follower))
+        async_add_entities(with_person, config_subentry_id=follower.key)
 
 
 class _Base[CoordinatorT: DataUpdateCoordinator[Any]](CoordinatorEntity[CoordinatorT], SensorEntity):
@@ -845,6 +857,23 @@ class PlaceWarningLevelSensor(WarningLevelSensor):
         return data.places.get(self._place.key) if data else None
 
 
+class PersonWarningLevelSensor(WarningLevelSensor):
+    """The same where a person of the entry is, on the device of that
+    person and moving with them; unknown while nobody knows where they are."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: WarningsCoordinator, follower: Follower) -> None:
+        super().__init__(hass, entry, coordinator)
+        self._key = follower.key
+        self._attr_unique_id = f"{entry.entry_id}_{follower.key}_warning_level"
+        self._attr_device_info = person_device_info(hass, entry, follower.key, follower.name)
+        self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_{slugify(follower.name)}_warning_level"
+
+    @property
+    def _warnings(self) -> WarningsData | None:
+        data = self.coordinator.data
+        return data.places.get(self._key) if data else None
+
+
 class _RadarBase(_Base[RadarCoordinator]):
     """Common part of the radar sensors: available while the newest frame is recent."""
 
@@ -925,6 +954,75 @@ class RadarEtaSensor(_RadarBase):
     def extra_state_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data
         return {**super().extra_state_attributes, "speed_kmh": d.speed_kmh, "direction": d.direction} if d else {}
+
+
+class PersonRainEtaSensor(_Base[RadarCoordinator]):
+    """Minutes until rain reaches a person of the entry where they are now
+    (0 while it rains there); unknown when no rain is heading there within
+    two hours, when nobody knows where the person is, or when they are
+    outside the radar composite."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: RadarCoordinator, follower: Follower) -> None:
+        super().__init__(hass, entry, coordinator, "radar_rain_eta")
+        self._key = follower.key
+        self._attr_unique_id = f"{entry.entry_id}_{follower.key}_radar_rain_eta"
+        self._attr_device_info = person_device_info(hass, entry, follower.key, follower.name)
+        self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_{slugify(follower.name)}_radar_rain_eta"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.fresh
+
+    @property
+    def native_value(self) -> int | None:
+        d = self.coordinator.spots.get(self._key)
+        return d.eta_min if d is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self.coordinator.spots.get(self._key)
+        if d is None:
+            return {}
+        return {
+            "raining": d.raining,
+            "rain_rate": d.rate,
+            "nearest_rain_km": d.nearest_km,
+            "speed_kmh": d.speed_kmh,
+            "direction": d.direction,
+            "radar_time": d.frame_ts.isoformat(),
+            "estimate": "derived from the MeteoSwiss PRECIP radar composite, not an official nowcast",
+        }
+
+
+class AiringHumiditySensor(AiringEntity, SensorEntity):
+    """The relative humidity a room tends to when the air outside is let
+    in and takes the room's temperature. Below the room's humidity now,
+    airing dries; above it, airing brings water in."""
+
+    _attr_has_entity_name = True
+    _attr_attribution = ATTRIBUTION
+    _attr_device_class = SensorDeviceClass.HUMIDITY
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+    _attr_translation_key = "airing_humidity"
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: StationCoordinator, room: Room) -> None:
+        super().__init__(coordinator)
+        self._room = room
+        self._attr_unique_id = f"{entry.entry_id}_{room.key}_airing_humidity"
+        self._attr_device_info = room_device_info(hass, entry, room.key, room.name)
+        self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_{slugify(room.name)}_airing_humidity"
+
+    @property
+    def native_value(self) -> float | None:
+        airing = self._airing
+        return round(airing.after, 1) if airing is not None else None
 
 
 class ForecastRunSensor(_Base[ForecastCoordinator]):

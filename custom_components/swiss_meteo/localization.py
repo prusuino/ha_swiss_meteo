@@ -58,6 +58,30 @@ STRINGS: dict[str, dict[str, str]] = {
         "fr": "Alertes officielles pour un autre lieu (MeteoAlarm)",
         "it": "Allerte ufficiali per un altro luogo (MeteoAlarm)",
     },
+    "device_name_room": {
+        "de": "Lüften {room}",
+        "en": "Airing {room}",
+        "fr": "Aération {room}",
+        "it": "Aerazione {room}",
+    },
+    "model_room": {
+        "de": "Raumluft gegen Aussenluft der Wetterstation",
+        "en": "Room air against the outdoor air of the weather station",
+        "fr": "Air de la pièce comparé à l'air extérieur de la station météo",
+        "it": "Aria del locale rispetto all'aria esterna della stazione meteo",
+    },
+    "device_name_person": {
+        "de": "Wetter bei {person}",
+        "en": "Weather with {person}",
+        "fr": "Météo auprès de {person}",
+        "it": "Meteo presso {person}",
+    },
+    "model_person": {
+        "de": "Regenradar und amtliche Warnungen am Aufenthaltsort",
+        "en": "Rain radar and official warnings where the person is",
+        "fr": "Radar de pluie et alertes officielles là où se trouve la personne",
+        "it": "Radar della pioggia e allerte ufficiali dove si trova la persona",
+    },
     "model_precip": {
         "de": "{station}, Niederschlag {precip}",
         "en": "{station}, precipitation {precip}",

@@ -304,6 +304,68 @@ def snow_ahead(snap: ForecastSnapshot, hours: int = SNOW_WINDOW_HOURS) -> dict[s
     }
 
 
+# "Slippery conditions expected" looks this many hours ahead: in the evening
+# that reaches the drive to work of the next morning.
+SLIPPERY_WINDOW_HOURS = 18
+# An hour counts at this air temperature or below. Roads and pavements are
+# colder than the air two metres up on a clear night, so the line is drawn
+# just above freezing.
+SLIPPERY_MAX_TEMPERATURE = 0.5
+# Precipitation of this many hours before counts as water still lying.
+SLIPPERY_WET_HOURS = 6
+
+
+def slippery_ahead(snap: ForecastSnapshot, hours: int = SLIPPERY_WINDOW_HOURS) -> dict[str, Any] | None:
+    """The hours of the coming `hours` hours in which the ground may be
+    slippery, and why.
+
+    An hour counts when the forecast is at 0.5 °C or below and something
+    wet meets that cold: precipitation in the hour itself (snow by the
+    MeteoSwiss symbol of the hour, otherwise rain or sleet that freezes on
+    the ground), or precipitation in the six hours before it (what lies
+    freezes over). A cold and dry night does not count: that is frost, not
+    ice on the road.
+
+    This is a hint from the air temperature and the precipitation of the
+    forecast point. The temperature of a road, the salt on it and a bridge
+    over a cold stream are not known here.
+
+    None without the hourly temperature and precipitation."""
+    temps = snap.hourly.get("tre200h0")
+    amounts = snap.hourly.get("rre150h0")
+    if not temps or not amounts:
+        return None
+    start = hour_floor(dt_util.utcnow())
+    end = start + timedelta(hours=hours)
+    rain = {ts: amount for ts, amount in amounts if amount is not None}
+    kinds = {ts: precipitation_kind(code) for ts, code in snap.hourly.get("jww003i0") or []}
+    risky: list[tuple[datetime, str]] = []
+    lowest: float | None = None
+    covered = False
+    for ts, degrees in temps:
+        if degrees is None or not start <= ts < end:
+            continue
+        covered = True
+        if lowest is None or degrees < lowest:
+            lowest = degrees
+        if degrees > SLIPPERY_MAX_TEMPERATURE:
+            continue
+        if rain.get(ts, 0.0) >= RAIN_THRESHOLD_MM:
+            risky.append((ts, "snow" if kinds.get(ts) == "snow" else "freezing_rain"))
+        elif any(rain.get(ts - timedelta(hours=back), 0.0) >= RAIN_THRESHOLD_MM for back in range(1, SLIPPERY_WET_HOURS + 1)):
+            risky.append((ts, "refreezing"))
+    if not covered:
+        return None
+    return {
+        "hours": len(risky),
+        "first": risky[0][0] if risky else None,
+        "last": risky[-1][0] if risky else None,
+        "kind": risky[0][1] if risky else None,
+        "kinds": sorted({kind for _ts, kind in risky}),
+        "lowest": lowest,
+    }
+
+
 def lowest_zero_degree_level(snap: ForecastSnapshot, hours: int) -> tuple[datetime, float] | None:
     """The lowest zero-degree level (m above sea level) of the coming
     `hours` hours: (hour start, metres), the earliest of equals. None

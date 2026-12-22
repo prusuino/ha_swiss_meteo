@@ -320,3 +320,59 @@ async def test_after_midnight_the_earlier_row_is_remembered(hass: HomeAssistant,
     with patch(READING, return_value=own):
         await coordinator.async_refresh()
     assert coordinator.data.earlier == {"pp0qffs0": 990.0}
+
+
+# --- slippery ground ---------------------------------------------------------
+
+
+async def test_a_mild_day_is_not_slippery(hass: HomeAssistant, setup_integration) -> None:
+    await setup_integration()
+    assert state(hass, "slippery_expected") == "off"
+    slippery = attributes(hass, "slippery_expected")
+    assert (slippery["window_hours"], slippery["max_temperature"], slippery["wet_hours_before"]) == (18, 0.5, 6)
+    assert (slippery["slippery_hours"], slippery["lowest_temperature"], slippery["cause"]) == (0, 5.0, None)
+    assert "first_slippery" not in slippery and "device_class" not in slippery
+
+
+async def test_a_cold_dry_night_is_frost_and_not_ice(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    fake_forecast[1].side_effect = forecast_with({"tre200h0": dict.fromkeys(range(10, 16), -3.0)})
+    await setup_integration()
+    assert state(hass, "frost_tonight") == "on"
+    assert state(hass, "slippery_expected") == "off"
+    assert attributes(hass, "slippery_expected")["lowest_temperature"] == -3.0
+
+
+async def test_what_fell_in_the_evening_freezes_over(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    # rain at 18:00 at 5 °C, then 0.5 °C and below from 20:00 to 22:00
+    fake_forecast[1].side_effect = forecast_with({"rre150h0": {8: 0.4}, "tre200h0": {10: 0.5, 11: -1.0, 12: -1.0}})
+    await setup_integration()
+    assert state(hass, "slippery_expected") == "on"
+    slippery = attributes(hass, "slippery_expected")
+    assert (slippery["cause"], slippery["causes"], slippery["slippery_hours"]) == ("refreezing", ["refreezing"], 3)
+    assert (slippery["first_slippery"], slippery["last_slippery"]) == ("2026-11-08T20:00:00+01:00", "2026-11-08T22:00:00+01:00")
+    assert slippery["hours_until_slippery"] == 8
+
+
+async def test_water_of_seven_hours_ago_has_gone(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    fake_forecast[1].side_effect = forecast_with({"rre150h0": {3: 0.4}, "tre200h0": {10: -1.0}})
+    await setup_integration()
+    assert state(hass, "slippery_expected") == "off"
+
+
+async def test_snow_and_freezing_rain_are_told_apart(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    # 16 is a snow symbol, 14 a rain symbol; both hours are below zero and wet
+    fake_forecast[1].side_effect = forecast_with(
+        {"rre150h0": {4: 1.0, 9: 0.6}, "tre200h0": {4: -0.5, 9: -0.2}, "jww003i0": {4: 16.0, 9: 14.0}}
+    )
+    await setup_integration()
+    slippery = attributes(hass, "slippery_expected")
+    assert state(hass, "slippery_expected") == "on"
+    assert (slippery["cause"], slippery["causes"]) == ("snow", ["freezing_rain", "snow"])
+    assert slippery["first_slippery"] == "2026-11-08T14:00:00+01:00"
+
+
+async def test_hours_beyond_the_window_do_not_count(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
+    # 06:00 of the day after is the 20th hour of the run and the 19th from now
+    fake_forecast[1].side_effect = forecast_with({"rre150h0": {20: 1.0}, "tre200h0": {20: -2.0}})
+    await setup_integration()
+    assert state(hass, "slippery_expected") == "off"

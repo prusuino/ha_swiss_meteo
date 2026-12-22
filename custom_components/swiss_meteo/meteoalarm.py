@@ -25,11 +25,12 @@ from xml.etree import ElementTree
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .follow import followers
 from .issues import IssueReporter
 from .traffic import Account, transferred
 from .const import CONF_POINT_LAT, CONF_POINT_LON, CONF_POINT_NAME, DOMAIN, SUBENTRY_PLACE, USER_AGENT
@@ -510,6 +511,8 @@ class WarningsCoordinator(DataUpdateCoordinator[WarningsData]):
         self.lat = float(entry.data[CONF_POINT_LAT])
         self.lon = float(entry.data[CONF_POINT_LON])
         self.places = extra_places(entry)
+        # the persons of the entry and where each is (None while nobody knows)
+        self._spots: dict[str, tuple[float, float] | None] = {follower.key: None for follower in followers(entry)}
         self.issues = IssueReporter(hass, entry.entry_id)
         self._account = account  # the entry's traffic counter
         self._warned = False
@@ -556,9 +559,16 @@ class WarningsCoordinator(DataUpdateCoordinator[WarningsData]):
             self._entries = await self.hass.async_add_executor_job(parse_feed, body)
             self._length = length if length is not None else str(len(body))
             self._read_at = now
+        return await self._async_judge(session, now)
+
+    async def _async_judge(self, session: aiohttp.ClientSession, now: datetime) -> WarningsData:
+        """The warnings of every place of the entry from the feed as last
+        read; an alert that covers one of them and was not read yet is read."""
         entries = self._entries or []
-        # the entry's own point under "", then the further places
+        # the entry's own point under "", then the further places and the
+        # persons whose position is known
         spots = [("", self.lat, self.lon)] + [(place.key, place.lat, place.lon) for place in self.places]
+        spots += [(key, position[0], position[1]) for key, position in self._spots.items() if position is not None]
         found = {key: covering(entries, lat, lon, now) for key, lat, lon in spots}
         for here in found.values():
             for entry in here:
@@ -578,8 +588,32 @@ class WarningsCoordinator(DataUpdateCoordinator[WarningsData]):
             return data
 
         data = at("", self.lat, self.lon)
-        data.places = {place.key: at(place.key, place.lat, place.lon) for place in self.places}
+        data.places = {key: at(key, lat, lon) for key, lat, lon in spots[1:]}
         return data
+
+    @callback
+    def async_move_spot(self, key: str, position: tuple[float, float] | None) -> None:
+        """A person of the entry is somewhere else (None: nobody knows where)."""
+        if key in self._spots:
+            self._spots[key] = position
+
+    async def async_spots_moved(self) -> None:
+        """Somebody moved: tell the warnings for where they are now, from
+        the feed as it was last read. Only an alert not read yet is fetched."""
+        if not self._spots or self._entries is None or self.data is None:
+            return
+        fetched = self.data.fetched
+        try:
+            data = await self._async_judge(async_get_clientsession(self.hass), dt_util.utcnow())
+        except (aiohttp.ClientError, TimeoutError, ValueError, WarningsError) as err:
+            _LOGGER.debug("Warnings not told anew for a moved person: %s", err)
+            return
+        # nothing was read anew: the list is as old as it was
+        data.fetched = fetched
+        for place in data.places.values():
+            place.fetched = fetched
+        self.data = data
+        self.async_update_listeners()
 
     async def _async_update_data(self) -> WarningsData:
         now = dt_util.utcnow()

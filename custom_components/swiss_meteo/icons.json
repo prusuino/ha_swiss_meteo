@@ -285,6 +285,9 @@
       },
       "watched_windows": {
         "default": "mdi:calendar-clock"
+      },
+      "airing_humidity": {
+        "default": "mdi:water-percent"
       }
     },
     "binary_sensor": {
@@ -326,6 +329,15 @@
       },
       "local_frost_tonight": {
         "default": "mdi:snowflake-thermometer"
+      },
+      "slippery_expected": {
+        "default": "mdi:snowflake-alert"
+      },
+      "airing_dries": {
+        "default": "mdi:window-open-variant"
+      },
+      "airing_cools": {
+        "default": "mdi:window-open-variant"
       }
     },
     "image": {

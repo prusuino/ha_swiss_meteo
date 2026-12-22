@@ -55,6 +55,7 @@ from .ogd import (
 
 if TYPE_CHECKING:
     from .fog import FogCoordinator
+    from .follow import FollowManager
     from .local import LocalCoordinator
     from .measured import MeasuredToday
     from .watch import WatchManager
@@ -433,3 +434,4 @@ class EntryData:
     local: LocalCoordinator | None = None
     watches: WatchManager | None = None
     measured: MeasuredToday | None = None
+    follow: FollowManager | None = None

@@ -40,6 +40,7 @@ from .climatology import ClimateCoordinator, climate_store
 from .coordinator import EntryData, ForecastCoordinator, PrecipCoordinator, StationCoordinator, forecast_store, hints_store
 from .device import entry_suffix, open_meteo_identifier
 from .fog import FogCoordinator
+from .follow import FollowManager
 from .const import CONF_OWN_TEMPERATURE
 from .local import LocalCoordinator, local_store
 from .measured import MeasuredToday, measured_store
@@ -353,6 +354,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         else:
             _read_later(radar, "radar not readable yet, its entities start unavailable")
 
+    follow: FollowManager | None = None
+    if radar is not None or warnings is not None:
+        # The persons of the entry: where they are is told to the radar and
+        # the warnings before their first read is judged. Nothing is read
+        # for them.
+        follow = FollowManager(hass, entry, radar, warnings)
+        if follow.followers:
+            entry.async_on_unload(follow.async_start())
+        else:
+            follow = None
+
     open_meteo: OpenMeteoCoordinator | None = None
     if entry.options.get(CONF_OPEN_METEO, entry.data.get(CONF_OPEN_METEO, False)):
         open_meteo = OpenMeteoCoordinator(hass, entry, _account)
@@ -400,6 +412,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         local=local,
         watches=watches,
         measured=measured,
+        follow=follow,
     )
     await async_serve_frontend(hass)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))

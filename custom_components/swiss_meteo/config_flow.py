@@ -9,7 +9,10 @@ menu) moves the entry to another place with the same two steps as the
 setup, keeping its entities, their ids and history.
 
 Further places for the official warnings are subentries of an entry: a
-marker on the map or a place search, nothing else (PlaceSubentryFlow)."""
+marker on the map or a place search, nothing else (PlaceSubentryFlow). So
+are the rooms whose air is compared with the air outside (RoomSubentryFlow:
+a name and two sensors) and the persons the rain and the warnings are told
+for where they are (PersonSubentryFlow: the entity to follow)."""
 from __future__ import annotations
 
 import logging
@@ -33,6 +36,7 @@ from .const import (
     CONF_HOURLY,
     CONF_OPEN_METEO,
     CONF_OWN_TEMPERATURE,
+    CONF_PERSON,
     CONF_POINT_HEIGHT,
     CONF_POINT_ID,
     CONF_POINT_LAT,
@@ -45,6 +49,9 @@ from .const import (
     CONF_PRECIP_STATION_NAME,
     CONF_RADAR,
     CONF_RADAR_WEB,
+    CONF_ROOM_HUMIDITY,
+    CONF_ROOM_NAME,
+    CONF_ROOM_TEMPERATURE,
     CONF_STATION,
     CONF_STATION_NAME,
     CONF_WARNINGS,
@@ -54,11 +61,15 @@ from .const import (
     DOMAIN,
     HISTORY_KEEP,
     HISTORY_REWRITE,
+    MAX_PERSONS,
     MAX_PLACES,
+    MAX_ROOMS,
     POINT_TYPE_MOUNTAIN,
     POINT_TYPE_POSTAL,
     POINT_TYPE_STATION,
+    SUBENTRY_PERSON,
     SUBENTRY_PLACE,
+    SUBENTRY_ROOM,
 )
 from .ogd import OgdError, Point, Station, async_fetch_points, async_fetch_precip_stations, async_fetch_stations, nearest
 from .place_names import named_otherwise, plain_query, spellings
@@ -497,7 +508,7 @@ class SwissMeteoConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
-        return {SUBENTRY_PLACE: PlaceSubentryFlow}
+        return {SUBENTRY_PLACE: PlaceSubentryFlow, SUBENTRY_ROOM: RoomSubentryFlow, SUBENTRY_PERSON: PersonSubentryFlow}
 
 
 def place_unique_id(lat: float, lon: float) -> str:
@@ -604,6 +615,88 @@ class PlaceSubentryFlow(ConfigSubentryFlow):
 
     async def async_step_reconfigure_search(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return await self._async_search_form("reconfigure_search", user_input)
+
+
+def _count(entry: ConfigEntry, subentry_type: str) -> int:
+    return sum(1 for sub in entry.subentries.values() if sub.subentry_type == subentry_type)
+
+
+class RoomSubentryFlow(ConfigSubentryFlow):
+    """A room whose air is compared with the air outside: a name, and the
+    temperature and the humidity sensor that measure the room. The air
+    outside is the one of the entry's weather station, so an entry without
+    a station takes no rooms."""
+
+    def _taken(self, unique_id: str) -> bool:
+        own = self._get_reconfigure_subentry().subentry_id if self.source == "reconfigure" else None
+        return any(sub.unique_id == unique_id and sub.subentry_id != own for sub in self._get_entry().subentries.values())
+
+    async def _async_form(self, step_id: str, user_input: dict[str, Any] | None, current: dict[str, Any]) -> SubentryFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = str(user_input[CONF_ROOM_NAME]).strip()
+            temperature, humidity = str(user_input[CONF_ROOM_TEMPERATURE]), str(user_input[CONF_ROOM_HUMIDITY])
+            unique_id = f"{temperature}|{humidity}"
+            if not name:
+                errors[CONF_ROOM_NAME] = "no_name"
+            elif self._taken(unique_id):
+                return self.async_abort(reason="already_configured")
+            else:
+                data = {CONF_ROOM_NAME: name, CONF_ROOM_TEMPERATURE: temperature, CONF_ROOM_HUMIDITY: humidity}
+                if self.source == "reconfigure":
+                    return self.async_update_and_abort(self._get_entry(), self._get_reconfigure_subentry(), title=name, data=data, unique_id=unique_id)
+                return self.async_create_entry(title=name, data=data, unique_id=unique_id)
+            current = user_input
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ROOM_NAME, default=str(current.get(CONF_ROOM_NAME) or "")): selector.TextSelector(),
+                vol.Required(CONF_ROOM_TEMPERATURE, description={"suggested_value": current.get(CONF_ROOM_TEMPERATURE) or None}): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
+                ),
+                vol.Required(CONF_ROOM_HUMIDITY, description={"suggested_value": current.get(CONF_ROOM_HUMIDITY) or None}): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", device_class="humidity")
+                ),
+            }
+        )
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        entry = self._get_entry()
+        if not entry.options.get(CONF_STATION, entry.data.get(CONF_STATION)):
+            return self.async_abort(reason="no_station")
+        if _count(entry, SUBENTRY_ROOM) >= MAX_ROOMS:
+            return self.async_abort(reason="too_many_rooms")
+        return await self._async_form("user", user_input, {})
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Another name or other sensors: the entities of the room keep their ids and history."""
+        return await self._async_form("reconfigure", user_input, dict(self._get_reconfigure_subentry().data))
+
+
+class PersonSubentryFlow(ConfigSubentryFlow):
+    """A person (or a device tracker) the rain on the radar and the
+    official warnings are told for where they are. Nothing but the entity
+    is kept; where it is, is read from its state while the entry runs."""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        entry = self._get_entry()
+        radar = entry.options.get(CONF_RADAR, entry.data.get(CONF_RADAR, True))
+        warnings = entry.options.get(CONF_WARNINGS, entry.data.get(CONF_WARNINGS, True))
+        if not radar and not warnings:
+            return self.async_abort(reason="nothing_to_follow")
+        if _count(entry, SUBENTRY_PERSON) >= MAX_PERSONS:
+            return self.async_abort(reason="too_many_persons")
+        if user_input is not None:
+            entity_id = str(user_input[CONF_PERSON])
+            if any(sub.unique_id == entity_id for sub in entry.subentries.values()):
+                return self.async_abort(reason="already_configured")
+            state = self.hass.states.get(entity_id)
+            title = str(state.name) if state is not None else entity_id.split(".", 1)[-1]
+            return self.async_create_entry(title=title, data={CONF_PERSON: entity_id}, unique_id=entity_id)
+        schema = vol.Schema(
+            {vol.Required(CONF_PERSON): selector.EntitySelector(selector.EntitySelectorConfig(domain=["person", "device_tracker"]))}
+        )
+        return self.async_show_form(step_id="user", data_schema=schema)
 
 
 class SwissMeteoOptionsFlow(OptionsFlow):

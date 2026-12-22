@@ -176,6 +176,62 @@
         "cannot_connect": "I dati aperti di MeteoSvizzera non sono stati letti. Controlla la connessione e riprova.",
         "no_match": "Nessuna località corrisponde a questo testo; prova con il NPA o un'altra grafia."
       }
+    },
+    "room": {
+      "initiate_flow": {
+        "user": "Aggiungi un locale da arieggiare",
+        "reconfigure": "Modifica questo locale"
+      },
+      "entry_type": "Locale da arieggiare",
+      "step": {
+        "user": {
+          "title": "Un locale da arieggiare",
+          "description": "L'aria esterna è più secca di quella di questo locale, ed è più fresca? L'umidità relativa non lo dice: l'aria fredda al 90 % contiene meno acqua dell'aria di un locale al 50 %. Il locale viene quindi confrontato con la stazione meteo della voce in grammi d'acqua per metro cubo. Dai un nome al locale e scegli i due sensori che lo misurano. Riceve un dispositivo proprio con tre entità: arieggiare asciuga il locale, arieggiare rinfresca il locale, e l'umidità a cui tende il locale quando entra l'aria esterna. Per questo non viene letto nulla, e la risposta vale per adesso: MeteoSvizzera non pubblica una previsione dell'umidità come open data.",
+          "data": {
+            "name": "Nome del locale",
+            "temperature": "Sensore di temperatura del locale",
+            "humidity": "Sensore di umidità del locale"
+          }
+        },
+        "reconfigure": {
+          "title": "Modifica il locale",
+          "description": "Un altro nome o altri sensori. Le tre entità del locale mantengono i loro ID e la loro cronologia.",
+          "data": {
+            "name": "Nome del locale",
+            "temperature": "Sensore di temperatura del locale",
+            "humidity": "Sensore di umidità del locale"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Un locale con questi due sensori è già configurato per questa voce.",
+        "no_station": "Questa voce non ha una stazione meteo, quindi l'aria esterna non è nota. Scegli prima una stazione in Configura.",
+        "too_many_rooms": "Una voce accetta al massimo dieci locali.",
+        "reconfigure_successful": "Il locale è stato modificato."
+      },
+      "error": {
+        "no_name": "Dai un nome al locale."
+      }
+    },
+    "person": {
+      "initiate_flow": {
+        "user": "Aggiungi una persona da seguire"
+      },
+      "entry_type": "Persona da seguire",
+      "step": {
+        "user": {
+          "title": "Il meteo dove si trova una persona",
+          "description": "La pioggia del radar e le allerte ufficiali possono essere indicate per il luogo in cui si trova una persona e la seguono: pioggia tra 15 minuti sulla via di casa, un'allerta temporali dove si trova tua figlia. Scegli una persona o un localizzatore di dispositivo. Riceve un dispositivo proprio con fino a quattro entità: minuti alla pioggia, pioggia in arrivo, il livello di allerta e un sensore sì/no per un'allerta in vigore; anche i trigger di allerta funzionano per essa. Per questo non viene letto nulla in più, e la posizione non lascia mai Home Assistant: viene confrontata con l'immagine radar e con l'elenco delle allerte di tutto il Paese, che vengono letti comunque.",
+          "data": {
+            "entity": "Persona o localizzatore di dispositivo"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Questa persona è già seguita da questa voce.",
+        "nothing_to_follow": "Radar e allerte ufficiali sono entrambi disattivati per questa voce. Attivane prima uno in Configura.",
+        "too_many_persons": "Una voce segue al massimo cinque persone."
+      }
     }
   },
   "triggers": {
@@ -1121,6 +1177,9 @@
       },
       "watched_windows": {
         "name": "Fasce orarie sorvegliate"
+      },
+      "airing_humidity": {
+        "name": "Umidità dopo l'aerazione"
       }
     },
     "binary_sensor": {
@@ -1162,6 +1221,15 @@
       },
       "local_frost_tonight": {
         "name": "Gelo stanotte (locale)"
+      },
+      "slippery_expected": {
+        "name": "Rischio di ghiaccio"
+      },
+      "airing_dries": {
+        "name": "Arieggiare asciuga"
+      },
+      "airing_cools": {
+        "name": "Arieggiare rinfresca"
       }
     },
     "image": {

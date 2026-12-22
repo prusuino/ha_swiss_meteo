@@ -110,6 +110,30 @@ def place_device_info(hass: HomeAssistant, entry: ConfigEntry, place: Place) -> 
     )
 
 
+def room_device_info(hass: HomeAssistant, entry: ConfigEntry, key: str, name: str) -> DeviceInfo:
+    """A room of the user gets a device of its own, named after the room."""
+    return DeviceInfo(
+        identifiers={place_identifier(entry, key)},
+        sw_version=VERSION,
+        name=t("device_name_room", hass, room=name),
+        manufacturer=t("manufacturer", hass),
+        model=t("model_room", hass),
+        entry_type=DeviceEntryType.SERVICE,
+    )
+
+
+def person_device_info(hass: HomeAssistant, entry: ConfigEntry, key: str, name: str) -> DeviceInfo:
+    """A person the weather is told for gets a device of its own."""
+    return DeviceInfo(
+        identifiers={place_identifier(entry, key)},
+        sw_version=VERSION,
+        name=t("device_name_person", hass, person=name),
+        manufacturer=t("manufacturer", hass),
+        model=t("model_person", hass),
+        entry_type=DeviceEntryType.SERVICE,
+    )
+
+
 def links_by_device_id() -> bool:
     """Current Home Assistant names the parent of a device by its registry
     id (`via_device_id`); older versions only know its identifier

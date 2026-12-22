@@ -20,11 +20,13 @@
 | **Hour by hour** *(option)* | temperature, rain, chance of rain, wind, gusts, radiation and sunshine; with the extended values the 10–90 % uncertainty range, the low, medium and high cloud layers and the zero-degree level |
 | **Right now** | the nearest SwissMetNet station every ten minutes, and the rain of a closer gauge of the precipitation network where there is one |
 | **Official warnings** | the MeteoSwiss warnings tested against your place, and for further places you care about |
+| **Where you are** | the minutes until rain and the official warnings for where a person is, moving with them |
 | **Rain radar** | raining now, the minutes until rain arrives, and the loop on a card — from the open radar composite |
 | **Pollen** | seven species from the nearest of the 15 MeteoSwiss pollen stations |
 | **Fog and low stratus** | whether your station sits in the fog or under the grey, and where it ends |
 | **Climate** | the normal of the day, the records back to the station's first year, and the archive since 1980 in your statistics |
-| **Everyday answers** | rain expected, frost tonight, snow expected, laundry weather, frozen windscreen, watering, heating degree days, solar radiation today and tomorrow |
+| **Everyday answers** | rain expected, frost tonight, snow expected, slippery ground, laundry weather, frozen windscreen, watering, heating degree days, solar radiation today and tomorrow |
+| **Airing** | whether the air outside is drier or cooler than the air of your rooms, in grams of water per cubic metre |
 | **Your own place** | name an outdoor sensor, and the forecast is corrected for your garden |
 | **Dashboard** | eight cards with animated icons and a visual editor, among them all of Switzerland on one card |
 | **Automations** | 15 triggers, 10 conditions and 8 blueprints, no templates needed |
@@ -154,6 +156,7 @@ The integration also remembers where the rows of your point stood, so the next m
 | `binary_sensor.swiss_meteo_<id>_frost_tonight` | On when the forecast drops to 0 °C or below before 09:00 the next morning, with the minimum and its hour. |
 | `binary_sensor.swiss_meteo_<id>_laundry_weather` | On while today still has four dry hours in a row between 08:00 and 20:00: no precipitation, at most a 30 % chance of rain and 5 °C or more. Attributes: the window and its length. |
 | `binary_sensor.swiss_meteo_<id>_frozen_windscreen` | On when the forecast is at 1 °C or below between 04:00 and 08:00 of the coming morning — ice on the windscreen is likely (glass cools below the air temperature). With the minimum and its hour. |
+| `binary_sensor.swiss_meteo_<id>_slippery_expected` | On when the ground may be slippery within the next 18 hours: an hour at 0.5 °C or below with precipitation in it (snow, or rain that freezes on the ground), or with precipitation in the six hours before it (what lies freezes over). A cold, dry night leaves it off — that is frost, not ice on the road. Attributes: the first and the last such hour, their number, the cause (`snow`, `freezing_rain`, `refreezing`) and the lowest temperature of the window. A hint from the forecast of the air: the temperature of a road, the salt on it and a bridge over a cold stream are not known to it. |
 | `binary_sensor.swiss_meteo_<id>_cool_night` | On when a hot day (25 °C or more) is followed by a cool night (17 °C or less before 09:00): airing at night cools the house. |
 | `binary_sensor.swiss_meteo_<id>_watering_needed` | On when today reaches 20 °C or more and less than 2 mm of rain is forecast for the next 48 hours. It looks ahead only — how much it rained before is not known to it. |
 | `binary_sensor.swiss_meteo_<id>_mowing_weather` | On from March to October while the grass is dry and today still has two dry hours in a row between 10:00 and 20:00 at 10 °C or more. The grass counts as dry when your rain gauge (or weather station) measured no precipitation in the last three hours; without a station the forecast decides alone. Attributes: the window, the dry hours and the rain of the last three hours. |
@@ -289,6 +292,47 @@ Each place gets a device of its own, *Warnings <place>*, with two entities: the 
 What it costs: nothing but the alerts themselves. The list of warnings is read for the whole country anyway; the place is tested against the same list, and only an alert that covers it is read in full (about 45 KB, once). A place without a warning reads nothing.
 
 The place's menu (⋮) has **Move this place** — the two entities keep their ids and history — and **Delete**, which removes the device and its entities. An entry takes up to ten places; they need the official warnings switched on for the entry. The calendar and the forecast stay those of the entry's own point.
+
+## Weather where a person is
+
+The rain on the radar and the official warnings are told for the forecast point of an entry. With a **person to follow** they are told for where that person is, and move with them: rain in 15 minutes on the way home, a thunderstorm warning where your daughter is.
+
+1. **Settings → Devices & services → Swiss Meteo**, and on the entry choose **Add a person to follow**.
+2. Choose a person or a device tracker.
+
+The person gets a device of their own, *Weather with <name>*, with up to four entities:
+
+| Entity | Description |
+|---|---|
+| `sensor.swiss_meteo_<id>_<name>_radar_rain_eta` | Minutes until rain reaches the person where they are now, 0 while it rains there; unknown when no rain is heading there within two hours. Attributes: raining, rain rate, the nearest rain, speed and direction of the rain field. |
+| `binary_sensor.swiss_meteo_<id>_<name>_rain_approaching` | On while it rains where the person is, or rain is estimated to arrive within 30 minutes. |
+| `sensor.swiss_meteo_<id>_<name>_warning_level` | The highest colour of the official warnings in force where the person is: none, yellow, orange, red, with the warnings as attributes. |
+| `binary_sensor.swiss_meteo_<id>_<name>_warning_active` | On while an official warning is in force where the person is. |
+
+The two warning entities behave like those of the forecast point: the triggers **Warning issued** and **Warning cleared** and the condition **A warning is in force** take them. The two rain entities need the radar switched on for the entry, the two warning entities the official warnings.
+
+What it costs: nothing more. The radar composite covers the whole country and is read anyway; the list of warnings is the whole country's too, and only an alert that covers the person's place and was not read yet is read in full (about 45 KB, once). **The position never leaves Home Assistant**: it is tested against files that were fetched without it, and none of the entities tells it.
+
+A move of less than 500 metres is not followed. A person at home without coordinates (as a tracker of the router tells it) counts as being at the home of the instance. While nobody knows where the person is, the four entities are unknown; outside Switzerland and its surroundings the radar has no data and the rain entities stay unknown. As for the forecast point, the minutes until rain are the integration's own estimate from the motion of the rain field, not an official nowcast. An entry follows up to five persons.
+
+## Airing: is the air outside drier?
+
+Relative humidity does not answer whether opening the window dries a room. Cold air at 90 % holds less water than room air at 50 %, and warm summer air at 60 % holds more than a cool cellar at 70 %. What counts is the water in a cubic metre of air. So a room of yours is compared with what the entry's weather station measures, in grams of water per cubic metre.
+
+1. **Settings → Devices & services → Swiss Meteo**, and on the entry choose **Add a room for airing**.
+2. Name the room and choose the temperature and the humidity sensor that measure it.
+
+The room gets a device of its own, *Airing <room>*, with three entities:
+
+| Entity | Description |
+|---|---|
+| `binary_sensor.swiss_meteo_<id>_<room>_airing_dries` | On while the air outside holds at least 1 g/m³ less water than the air of the room: letting it in dries the room. Attributes: temperature, relative and absolute humidity of the room and of the air outside, and their difference. |
+| `binary_sensor.swiss_meteo_<id>_<room>_airing_cools` | On while the room is at 24 °C or more and the air outside is at least 2 °C cooler. |
+| `sensor.swiss_meteo_<id>_<room>_airing_humidity` | The relative humidity the room tends to when the air outside is let in and takes the room's temperature. Below the room's humidity now, airing dries; at 100 % the outdoor air would leave water on a cold wall. |
+
+For a bathroom after the shower, a cellar in summer (where airing on a warm day often brings water in) or a bedroom in the morning. Use them in an automation of your own: a notification to close the window once *Airing dries* turns off, a dehumidifier that only runs while airing would not do.
+
+What it costs: nothing. The station's values are read anyway, and the room's sensors are states of Home Assistant. The answer is about now: MeteoSwiss publishes no humidity forecast as open data, so the integration cannot say when the best hour for airing will be later today. The air outside is the one of the weather station, which may stand some kilometres away; the water in the air changes far less over that distance than the temperature does. An entry takes up to ten rooms and needs a weather station. A room sensor that has not reported for three hours is not read.
 
 ## Automations
 
