@@ -18,6 +18,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from custom_components.swiss_meteo.const import DOMAIN, MAX_PERSONS, SUBENTRY_PERSON
 from custom_components.swiss_meteo.diagnostics import async_get_config_entry_diagnostics
 from custom_components.swiss_meteo.follow import Follower, distance_km, followers, position_of
+from custom_components.swiss_meteo.meteoalarm import WarningsCoordinator
+from custom_components.swiss_meteo.radar import RadarCoordinator
 
 from .conftest import ENTRY_DATA, ENTRY_ID, find_device
 from .fakes import FakeResponse, FakeSession
@@ -363,3 +365,28 @@ async def test_only_who_moved_is_judged_anew_by_the_radar(hass: HomeAssistant, l
         await radar.async_spots_moved()
         assert analyse.call_count == 1
     assert radar.spots["personanna0001"].raining is True
+
+
+async def test_the_first_read_knows_where_the_persons_are(hass: HomeAssistant, enable_custom_integrations, swiss_now, fake_forecast) -> None:
+    """A quick first read may be through before the setup goes on."""
+    mock_component(hass, "recorder")
+    anna_is(hass, (BERN.lat, BERN.lon))
+    entry = make_entry(hass, ANNA)
+    known: list[Any] = []
+    reads = {feed: feed._async_update_data for feed in (WarningsCoordinator, RadarCoordinator)}
+
+    def spy(feed: Any) -> Any:
+        async def _read(self: Any) -> Any:
+            known.append(self._spots["personanna0001"])
+            return await reads[feed](self)
+
+        return _read
+
+    with (
+        feeds(warning_routes(PAYLOAD)),
+        patch.object(WarningsCoordinator, "_async_update_data", spy(WarningsCoordinator)),
+        patch.object(RadarCoordinator, "_async_update_data", spy(RadarCoordinator)),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(known) == 2 and None not in known

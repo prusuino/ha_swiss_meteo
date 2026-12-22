@@ -343,7 +343,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
     warnings: WarningsCoordinator | None = None
     if entry.options.get(CONF_WARNINGS, entry.data.get(CONF_WARNINGS, True)):
         warnings = WarningsCoordinator(hass, entry, _account)
-        _read_later(warnings, "warnings feed not readable yet, the warning entities start unavailable")
 
     radar: RadarCoordinator | None = None
     if entry.options.get(CONF_RADAR, entry.data.get(CONF_RADAR, True)):
@@ -351,19 +350,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
             radar = RadarCoordinator(hass, entry, _account)
         except ValueError:
             _LOGGER.warning("Entry %s: point outside the radar composite, radar disabled", entry_suffix(entry))
-        else:
-            _read_later(radar, "radar not readable yet, its entities start unavailable")
 
     follow: FollowManager | None = None
     if radar is not None or warnings is not None:
         # The persons of the entry: where they are is told to the radar and
-        # the warnings before their first read is judged. Nothing is read
-        # for them.
+        # the warnings before their first read begins, which may be through
+        # before this function goes on. Nothing is read for them.
         follow = FollowManager(hass, entry, radar, warnings)
         if follow.followers:
             entry.async_on_unload(follow.async_start())
         else:
             follow = None
+    if warnings is not None:
+        _read_later(warnings, "warnings feed not readable yet, the warning entities start unavailable")
+    if radar is not None:
+        _read_later(radar, "radar not readable yet, its entities start unavailable")
 
     open_meteo: OpenMeteoCoordinator | None = None
     if entry.options.get(CONF_OPEN_METEO, entry.data.get(CONF_OPEN_METEO, False)):
