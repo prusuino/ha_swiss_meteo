@@ -91,6 +91,15 @@ async def test_rain_comes_into_the_window_with_the_clock(hass: HomeAssistant, se
     assert attributes(hass, "rain_expected")["hours_until_rain"] == 5
 
 
+async def test_rain_is_unknown_without_the_precipitation_file(hass: HomeAssistant, setup_integration) -> None:
+    entry = await setup_integration()
+    forecast = entry.runtime_data.forecast
+    del forecast.data.hourly["rre150h0"]
+    forecast.async_update_listeners()
+    await hass.async_block_till_done()
+    assert state(hass, "rain_expected") == "unknown"
+
+
 async def test_frost_tonight(hass: HomeAssistant, setup_integration, fake_forecast) -> None:
     fake_forecast[1].side_effect = forecast_with({"tre200h0": {15: -1.0, 30: -8.0}})
     await setup_integration()

@@ -10,7 +10,8 @@ many cards and entries there are:
   0.2 MB each compressed, all 5800 points of the country), at most every
   three hours.
 * Warnings: the MeteoAlarm feed the entries read anyway; no further request.
-* Radar: the composite files of the last hour (30 to 160 KB each).
+* Radar: the composite files of the last hour (30 to 160 KB each), and the
+  day's catalogue entry (160 KB) when they are not there under their usual name.
 """
 from __future__ import annotations
 
@@ -33,7 +34,22 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, USER_AGENT
 from .meteoalarm import FeedEntry
 from .ogd import OgdError, OgdUnavailable, async_find_latest_run, forecast_file_url
-from .radar import COLS, LEVELS, PALETTE, RadarError, _level, _png, decode_field, frame_url, lv95, slot
+from .radar import (
+    _CATALOGUE_EVERY,
+    COLS,
+    DEFAULT_CODE,
+    LEVELS,
+    PALETTE,
+    RadarError,
+    _level,
+    _png,
+    catalogue_url,
+    decode_field,
+    frame_url,
+    frames_in_catalogue,
+    lv95,
+    slot,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -176,6 +192,9 @@ class NationalData:
         self._failed_at: datetime | None = None
         self._frames: dict[datetime, str] = {}
         self._radar_tried: datetime | None = None
+        self._code = DEFAULT_CODE  # composite code of the newest frame names
+        self._named: dict[datetime, str] = {}  # slot -> URL, as the catalogue lists it
+        self._catalogue_at: datetime | None = None
 
     async def _get(self, session: aiohttp.ClientSession, url: str, account: Account | None) -> bytes:
         try:
@@ -229,6 +248,38 @@ class NationalData:
             places = [{**p, "days": [d for d in p["days"] if d["date"] >= iso]} for p in self._forecast]
             return {"run": self._run.isoformat() if self._run else None, "places": places}
 
+    async def _read_frames(self, session: aiohttp.ClientSession, newest: datetime, account: Account | None) -> None:
+        """The frames of the last hour that are not held yet."""
+        for n in range(_RADAR_FRAMES):
+            ts = newest - timedelta(minutes=5 * n)
+            if ts in self._frames:
+                continue
+            try:
+                raw = await self._get(session, self._named.get(ts) or frame_url(ts, self._code), account)
+                self._frames[ts] = await self._hass.async_add_executor_job(render_national, raw)
+            except (OgdUnavailable, RadarError) as err:
+                _LOGGER.debug("Map radar frame %s not read: %s", ts, err)
+                if n > 1:  # the newest two may not be published yet
+                    break
+
+    async def _read_catalogue(self, session: aiohttp.ClientSession, newest: datetime, account: Account | None) -> bool:
+        """Learn the real names of the last hour's frames, as the nowcast of
+        an entry does (radar.py); True if one differs from the name tried."""
+        oldest = newest - timedelta(minutes=5 * (_RADAR_FRAMES - 1))
+        found: dict[datetime, tuple[str, str]] = {}
+        for day in sorted({oldest.date(), newest.date()}):
+            try:
+                raw = await self._get(session, catalogue_url(datetime(day.year, day.month, day.day, tzinfo=UTC)), account)
+            except OgdUnavailable as err:
+                _LOGGER.debug("Radar catalogue not read: %s", err)
+                continue
+            found |= {ts: named for ts, named in frames_in_catalogue(raw).items() if oldest <= ts <= newest}
+        renamed = any(url != (self._named.get(ts) or frame_url(ts, self._code)) for ts, (url, _code) in found.items())
+        self._named = {ts: url for ts, (url, _code) in found.items()}
+        if found:
+            self._code = found[max(found)][1]
+        return renamed
+
     async def async_radar(self, account: Account | None = None) -> dict[str, Any]:
         async with self._radar_lock:
             now = dt_util.utcnow()
@@ -236,17 +287,15 @@ class NationalData:
             if self._radar_tried is None or now - self._radar_tried >= timedelta(minutes=1):
                 self._radar_tried = now
                 session = async_get_clientsession(self._hass)
-                for n in range(_RADAR_FRAMES):
-                    ts = newest - timedelta(minutes=5 * n)
-                    if ts in self._frames:
-                        continue
-                    try:
-                        raw = await self._get(session, frame_url(ts), account)
-                        self._frames[ts] = await self._hass.async_add_executor_job(render_national, raw)
-                    except (OgdUnavailable, RadarError) as err:
-                        _LOGGER.debug("Map radar frame %s not read: %s", ts, err)
-                        if n > 1:  # the newest two may not be published yet
-                            break
+                await self._read_frames(session, newest, account)
+                if not any(newest - timedelta(minutes=5 * n) in self._frames for n in range(3)) and (
+                    self._catalogue_at is None or now - self._catalogue_at >= _CATALOGUE_EVERY
+                ):
+                    # None of the newest frames is there: they are late, or
+                    # published under another name today.
+                    self._catalogue_at = now
+                    if await self._read_catalogue(session, newest, account):
+                        await self._read_frames(session, newest, account)
             oldest = newest - timedelta(minutes=5 * _RADAR_FRAMES)
             self._frames = {ts: png for ts, png in self._frames.items() if ts > oldest}
             return {

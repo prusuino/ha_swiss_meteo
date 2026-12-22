@@ -414,10 +414,29 @@ async def test_newest_slot_not_published_yet(hass: HomeAssistant, swiss_now, no_
         await coordinator.async_refresh()
         await hass.async_block_till_done(wait_background_tasks=True)
         assert coordinator.data.frame_ts == T - 5 * MINUTES
+        # it comes a little late: the next refresh asks for it again
+        session.routes[frame_url(T)] = radar_file()
         await coordinator.async_refresh()
         await hass.async_block_till_done(wait_background_tasks=True)
+        assert coordinator.data.frame_ts == T
     assert coordinator.last_update_success
-    assert session.urls().count(frame_url(T)) == 1
+    assert session.urls().count(frame_url(T)) == 2
+
+
+async def test_frames_that_always_come_a_little_late(hass: HomeAssistant, freezer, no_wait) -> None:
+    """Every frame appears a few seconds after it was asked for: the radar
+    stays one frame behind instead of going unavailable."""
+    session = served(T - 5 * MINUTES, T - 10 * MINUTES)
+    coordinator = RadarCoordinator(hass, make_entry(hass))
+    with patch(SESSION, return_value=session):
+        for n in range(8):
+            newest = T + 5 * n * MINUTES
+            freezer.move_to(newest + timedelta(seconds=65))
+            await coordinator.async_refresh()
+            await hass.async_block_till_done(wait_background_tasks=True)
+            assert coordinator.last_update_success
+            assert coordinator.data.frame_ts == newest - 5 * MINUTES
+            session.routes[frame_url(newest)] = radar_file()
 
 
 async def test_newest_slot_refused_instead_of_missing(hass: HomeAssistant, swiss_now, no_wait) -> None:

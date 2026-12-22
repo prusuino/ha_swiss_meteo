@@ -3,7 +3,7 @@ files are read, how their rows become statistics, and the whole import
 against files served from memory."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import aiohttp
 import pytest
 from homeassistant.components.recorder.models import StatisticMeanType
+from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -173,8 +174,13 @@ def recorder():
     the recorder already holds for it."""
     last: dict[str, Any] = {}
 
-    async def last_statistics(_job, _hass, _number, statistic_id, _convert, _types):
-        return last.get(statistic_id, {})
+    earlier: dict[str, list[dict[str, Any]]] = {}  # the rows before, asked for by time
+
+    async def last_statistics(job, _hass, *args):
+        if job is statistics_during_period:
+            start, end, (statistic_id,), *_rest = args
+            return {statistic_id: [row for row in earlier.get(statistic_id, []) if start.timestamp() <= row["start"] < end.timestamp()]}
+        return last.get(args[1], {})
 
     instance = SimpleNamespace(async_add_executor_job=AsyncMock(side_effect=last_statistics))
     with (
@@ -182,7 +188,7 @@ def recorder():
         patch(f"{HISTORY}.async_import_statistics", MagicMock()) as measurements,
         patch(f"{HISTORY}.async_add_external_statistics", MagicMock()) as totals,
     ):
-        yield SimpleNamespace(last=last, measurements=measurements, totals=totals)
+        yield SimpleNamespace(last=last, earlier=earlier, measurements=measurements, totals=totals)
 
 
 def sensor(hass: HomeAssistant, key: str, **kwargs: Any) -> str:
@@ -275,6 +281,23 @@ async def test_daily_import(hass: HomeAssistant, swiss_now, recorder) -> None:
     ]
     # ... and starts again when the rows overlap what is already there
     assert [item["sum"] for item in totals[DEGREE_DAYS][1]] == [15.0, 29.0, 42.0]
+
+
+@pytest.mark.parametrize("days_before", [1, 400])
+async def test_a_shorter_import_goes_on_from_the_rows_before_it(hass: HomeAssistant, swiss_now, recorder, days_before: int) -> None:
+    """Ten years are stored, one is imported again: the older rows keep
+    their sums, so the new ones start from the last of them, not from zero."""
+    recorder.last[PRECIPITATION] = {PRECIPITATION: [{"start": day(7).timestamp(), "sum": 9000.0}]}
+    recorder.earlier[PRECIPITATION] = [
+        {"start": (day(6) - timedelta(days=days_before + 1)).timestamp(), "sum": 8000.0},
+        {"start": (day(6) - timedelta(days=days_before)).timestamp(), "sum": 8100.0},
+        {"start": day(6).timestamp(), "sum": 8990.0},
+    ]
+    with patch(SESSION, return_value=FakeSession({DAILY_RECENT: RECENT_DAYS})):
+        await async_import_history(
+            hass, station="BER", entry_id=ENTRY_ID, statistic_prefix="station_ber", units={}, years=1, resolution="daily", groups={"precipitation"}
+        )
+    assert [item["sum"] for item in written(recorder.totals)[PRECIPITATION][1]] == [8102.5, 8102.5]
 
 
 async def test_hourly_import(hass: HomeAssistant, swiss_now, recorder) -> None:

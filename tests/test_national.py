@@ -26,12 +26,12 @@ from custom_components.swiss_meteo.national import (
     warning_areas,
 )
 from custom_components.swiss_meteo.ogd import OgdUnavailable, forecast_file_url
-from custom_components.swiss_meteo.radar import _level, frame_url
+from custom_components.swiss_meteo.radar import _level, catalogue_url, frame_url
 
 from .conftest import NOW, RUN
 from .fakes import FakeResponse, FakeSession
 from .feeds import setup_everything
-from .test_radar import COL, ROW, T, radar_file
+from .test_radar import COL, ROW, T, catalogue, radar_file
 
 SESSION = "custom_components.swiss_meteo.national.async_get_clientsession"
 LATEST_RUN = "custom_components.swiss_meteo.national.async_find_latest_run"
@@ -215,7 +215,7 @@ async def test_radar_frames_of_the_last_hour(hass: HomeAssistant, swiss_now, fre
         assert [frame["ts"] for frame in radar["frames"]] == [(T - 5 * n * MINUTES).isoformat() for n in (3, 2, 1)]
         assert radar["size"] == {"w": _R_W, "h": _R_H} and radar["origin"] == {"e": 2475, "n": 1305}
         assert len(radar["levels"]) + 1 == len(radar["palette"])
-        assert len(session.calls) == 5  # stops at the first gap in the past
+        assert len(session.calls) == 5  # stops at the first gap in the past, and no need for the catalogue
         assert traffic == [(1, len(radar_file()))] * 3
 
         # another card a moment later reads nothing; a minute later only what is missing
@@ -236,6 +236,41 @@ async def test_a_radar_frame_that_cannot_be_read(hass: HomeAssistant, swiss_now,
     session = FakeSession({frame_url(T): b"not a radar file", frame_url(T - 5 * MINUTES): FakeResponse(500)})
     with patch(SESSION, return_value=session):
         assert (await NationalData(hass).async_radar())["frames"] == []
+
+
+async def test_radar_frames_under_another_name(hass: HomeAssistant, swiss_now, freezer) -> None:
+    """On some days the names end in another code: the catalogue tells them,
+    and what it told is used for the frames that follow."""
+    freezer.move_to(T + 2 * MINUTES)
+    data = NationalData(hass)
+    slots = [T - 5 * n * MINUTES for n in range(4)]
+    session = FakeSession({frame_url(ts, "ul"): radar_file() for ts in slots})
+    session.routes[catalogue_url(T)] = catalogue(*((ts, "ul") for ts in slots))
+    with patch(SESSION, return_value=session):
+        assert [frame["ts"] for frame in (await data.async_radar())["frames"]] == [ts.isoformat() for ts in reversed(slots)]
+        assert session.urls()[:4] == [*(frame_url(ts) for ts in slots[:3]), catalogue_url(T)]
+
+        later = T + 5 * MINUTES
+        session.routes[frame_url(later, "ul")] = radar_file()
+        freezer.move_to(later + 2 * MINUTES)
+        assert (await data.async_radar())["frames"][-1]["ts"] == later.isoformat()
+    assert session.urls().count(catalogue_url(T)) == 1
+
+
+async def test_radar_catalogue_is_not_read_every_minute(hass: HomeAssistant, swiss_now, freezer) -> None:
+    freezer.move_to(T + 2 * MINUTES)
+    data = NationalData(hass)
+    session = FakeSession()
+    with patch(SESSION, return_value=session):
+        for _ in range(5):
+            assert (await data.async_radar())["frames"] == []
+            freezer.tick(timedelta(minutes=2))
+        assert session.urls().count(catalogue_url(T)) == 1
+        # the frames are only late: the usual names, nothing to learn
+        session.routes[catalogue_url(T)] = catalogue((T - 20 * MINUTES, "vl"))
+        freezer.move_to(T + 20 * MINUTES)
+        assert (await data.async_radar())["frames"] == []
+    assert session.urls().count(catalogue_url(T)) == 2
 
 
 # --- the layers as the card asks for them --------------------------------------

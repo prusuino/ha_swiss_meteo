@@ -66,6 +66,9 @@ _CATALOGUE_EVERY = timedelta(minutes=14)
 UPDATE_INTERVAL = timedelta(minutes=5)
 _TIMEOUT = aiohttp.ClientTimeout(total=40, sock_connect=10)
 _MAX_AGE = timedelta(minutes=25)  # older frames are no "now" any more
+# A frame can be published later than usual: only a slot that is still not
+# there after this long is taken as missing and not asked for again.
+_LATE = timedelta(minutes=15)
 
 # The composite grid (LV95, 1 km pixels): columns east from 2 255 000 m,
 # rows south from 1 480 000 m. Verified against the corner coordinates
@@ -415,7 +418,7 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         self._account = account
         self.issues = IssueReporter(hass, entry.entry_id)
         self._warned = False
-        self._missing: set[datetime] = set()  # slots that were 404 (not published)
+        self._missing: set[datetime] = set()  # slots that were 404 long after their time (not published)
         self._code = DEFAULT_CODE  # composite code of the newest frame names
         self._named: dict[datetime, str] = {}  # slot -> URL, as the catalogue lists it
         self._catalogue_at: datetime | None = None
@@ -469,7 +472,8 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         if self._account is not None:
             self._account(1, len(raw) if raw else 0)
         if raw is None:
-            self._missing.add(ts)
+            if dt_util.utcnow() - ts >= _LATE:
+                self._missing.add(ts)
             return False
         # a whole field is kept for the persons when it is one of the two newest
         whole = bool(self._spots) and (len(self._fields) < 2 or ts > self._fields[0][0])
@@ -632,7 +636,7 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         rendered = await self.hass.async_add_executor_job(render_frames, frames, data.motion if data else None)
         source = "open_data"
         if self.web is not None and frames:
-            minutes = min(int(forecast_minutes) if forecast_minutes else 60, WEB_MAX_MINUTES)
+            minutes = min(60 if forecast_minutes is None else int(forecast_minutes), WEB_MAX_MINUTES)
             official = await self._web_frames(frames[-1].ts, minutes, types) if minutes > 0 else []
             if official:
                 rendered = [f for f in rendered if f["kind"] == "past"] + official

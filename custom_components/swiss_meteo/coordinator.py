@@ -6,7 +6,9 @@ The forecast coordinator wakes every 15 minutes but reads only when a new
 model run has appeared (one HEAD request tells). The daily values are
 read at most every three hours — they change little from run to run — and
 the hourly values with every new run; what a read cost is kept for the
-diagnostics entities, so the traffic stays visible.
+diagnostics entities, so the traffic stays visible. The files of a run do
+not all appear at once: a parameter whose file is not there yet keeps its
+earlier values and is asked for again at the next check.
 
 The forecast itself is kept in .storage as well: after a restart or a
 reload the entities show the run they had, and nothing is read again
@@ -19,6 +21,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, UTC
 
+import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -43,6 +46,7 @@ from .const import (
 from .issues import IssueReporter
 from .traffic import Account, metered
 from .ogd import (
+    ForecastData,
     OgdError,
     OgdUnavailable,
     StationReading,
@@ -90,6 +94,10 @@ class ForecastSnapshot:
     daily_fetched: datetime | None = None
     hourly_fetched: datetime | None = None
     missing: list[str] = field(default_factory=list)
+    # those of the missing that are asked for again at the next check
+    late: list[str] = field(default_factory=list)
+    # missing parameters shown with earlier values, and when those were read
+    kept: dict[str, datetime] = field(default_factory=dict)
     # traffic since local midnight
     traffic_day: datetime | None = None
     requests_today: int = 0
@@ -229,6 +237,8 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             "daily_fetched": snap.daily_fetched.timestamp() if snap.daily_fetched else None,
             "hourly_fetched": snap.hourly_fetched.timestamp() if snap.hourly_fetched else None,
             "missing": snap.missing,
+            "late": snap.late,
+            "kept": {param: read.timestamp() for param, read in snap.kept.items()},
         }
 
     async def _async_load_forecast(self) -> None:
@@ -252,6 +262,8 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             daily_fetched = _time_in(stored.get("daily_fetched"))
             hourly_fetched = _time_in(stored.get("hourly_fetched"))
             missing = [str(param) for param in stored.get("missing") or []]
+            late = [str(param) for param in stored.get("late") or []]
+            kept = {str(param): datetime.fromtimestamp(float(read), tz=UTC) for param, read in (stored.get("kept") or {}).items()}
         except Exception as err:  # noqa: BLE001 - a damaged file only costs one read
             _LOGGER.debug("Stored forecast not read: %s", err)
             return
@@ -260,6 +272,7 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         snap = self._snapshot
         snap.run, snap.daily, snap.hourly, snap.companions = run, daily, hourly, companions
         snap.daily_fetched, snap.hourly_fetched, snap.missing = daily_fetched, hourly_fetched, missing
+        snap.late, snap.kept = late, kept
         snap.wet = wet
         self.restored = True
         _LOGGER.debug("Forecast run %s taken from the last session", run)
@@ -302,6 +315,49 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         run = snap.run if snap.run.tzinfo else snap.run.replace(tzinfo=UTC)
         return now - run <= _FORECAST_MAX_AGE
 
+    @staticmethod
+    def _merged(snap: ForecastSnapshot, params: tuple[str, ...], data: ForecastData, before: dict[str, Series], read: datetime | None, now: datetime) -> dict[str, Series]:
+        """The series of a read of `params`. One that is missing keeps the
+        values it had `before` (read at `read`), as long as a run is kept."""
+        snap.missing = [param for param in snap.missing if param not in params] + data.missing
+        snap.late = [param for param in snap.late if param not in params] + data.late
+        out = dict(data.series)
+        for param in params:
+            since = snap.kept.pop(param, read)
+            if param in data.missing and param in before and since is not None and now - since <= _FORECAST_MAX_AGE:
+                out[param] = before[param]
+                snap.kept[param] = since
+        return out
+
+    async def _async_read_late(self, session: aiohttp.ClientSession, run: datetime, snap: ForecastSnapshot) -> None:
+        """Ask again for the files that were not there at the last read."""
+        hours = snap.hourly if self.hourly_enabled else snap.companions
+        for series, params in (
+            (snap.daily, tuple(param for param in snap.late if param in DAILY_PARAMS)),
+            (hours, tuple(param for param in snap.late if param not in DAILY_PARAMS)),
+        ):
+            if not params:
+                continue
+            try:
+                data = await async_fetch_forecast(session, run, self.point, params, self._hints)
+            except OgdError as err:
+                _LOGGER.debug("Run %s: %s still not read: %s", run, ", ".join(params), err)
+                continue
+            self._account(snap, data.stats.requests, data.stats.bytes)
+            series.update(data.series)
+            snap.missing = [param for param in snap.missing if param not in data.series]
+            for param in data.series:
+                snap.kept.pop(param, None)
+            snap.late = [param for param in snap.late if param not in params] + data.late
+            self._schedule_save()
+
+    def _schedule_save(self) -> None:
+        self._save_pending = True
+        self._hints_store.async_delay_save(self._hints_to_store, _HINTS_SAVE_DELAY)
+        if not self._forecast_save_pending:
+            self._forecast_save_pending = True
+            self._forecast_store.async_delay_save(self._forecast_to_store, _FORECAST_SAVE_DELAY)
+
     async def _async_fetch(self) -> ForecastSnapshot:
         session = async_get_clientsession(self.hass)
         if not self._hints_loaded:
@@ -332,30 +388,28 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         ) or (snap.daily_fetched is not None and dt_util.as_local(snap.daily_fetched).date() != dt_util.now().date())
         need_hourly = self.hourly_enabled and (new_run or not snap.hourly)
         if not need_daily and not need_hourly:
+            await self._async_read_late(session, run, snap)
             return snap
 
-        missing: list[str] = []
         try:
             if need_daily:
+                before = snap.daily_fetched
                 data = await async_fetch_forecast(session, run, self.point, DAILY_PARAMS, self._hints)
-                snap.daily = data.series
+                snap.daily = self._merged(snap, DAILY_PARAMS, data, snap.daily, before, now)
                 snap.daily_fetched = now
-                missing += data.missing
                 self._account(snap, data.stats.requests, data.stats.bytes)
                 if self.hourly_enabled:
                     snap.companions = {}
                 else:
                     data = await async_fetch_forecast(session, run, self.point, DAILY_COMPANION_PARAMS, self._hints)
-                    snap.companions = data.series
-                    missing += data.missing
+                    snap.companions = self._merged(snap, DAILY_COMPANION_PARAMS, data, snap.companions, before, now)
                     self._account(snap, data.stats.requests, data.stats.bytes)
             if need_hourly:
                 params = HOURLY_PARAMS + (EXTENDED_PARAMS if self.extended_enabled else ())
                 data = await async_fetch_forecast(session, run, self.point, params, self._hints)
                 snap.wet = past_precipitation(snap, now)
-                snap.hourly = data.series
+                snap.hourly = self._merged(snap, params, data, snap.hourly, snap.hourly_fetched, now)
                 snap.hourly_fetched = now
-                missing += data.missing
                 self._account(snap, data.stats.requests, data.stats.bytes)
         except OgdUnavailable as err:
             if self._usable(snap, now):
@@ -369,15 +423,10 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         except OgdError as err:
             raise UpdateFailed(str(err), translation_domain=DOMAIN, translation_key="read_failed", translation_placeholders={"error": str(err)}) from err
         snap.run = run
-        snap.missing = missing
         self.restored = False
-        self._save_pending = True
-        self._hints_store.async_delay_save(self._hints_to_store, _HINTS_SAVE_DELAY)
-        if not self._forecast_save_pending:
-            self._forecast_save_pending = True
-            self._forecast_store.async_delay_save(self._forecast_to_store, _FORECAST_SAVE_DELAY)
-        if missing:
-            _LOGGER.debug("Run %s: parameters not read: %s", run, ", ".join(missing))
+        self._schedule_save()
+        if snap.missing:
+            _LOGGER.debug("Run %s: parameters not read: %s", run, ", ".join(snap.missing))
         return snap
 
 

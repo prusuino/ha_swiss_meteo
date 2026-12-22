@@ -143,7 +143,7 @@ class RainExpectedSensor(_Base):
     @property
     def is_on(self) -> bool | None:
         snap = self.coordinator.data
-        if snap is None:
+        if snap is None or not snap.hourly.get("rre150h0"):
             return None
         hit = next_rain(snap)
         if hit is None:

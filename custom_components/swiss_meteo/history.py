@@ -24,6 +24,7 @@ from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
     async_import_statistics,
     get_last_statistics,
+    statistics_during_period,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -169,6 +170,32 @@ def _meta(statistic_id: str, source: str, name: str, unit: str | None, has_mean:
     return meta  # type: ignore[return-value]
 
 
+async def _sum_before(hass: HomeAssistant, statistic_id: str, first_start: datetime) -> float:
+    """Where a total stands before the first row of an import: the sum of the
+    last stored row that the import does not replace, 0 without one."""
+    instance = get_instance(hass)
+    last = await instance.async_add_executor_job(get_last_statistics, hass, 1, statistic_id, True, {"sum"})
+    rows: list[Any] = list(last.get(statistic_id) or []) if last else []
+    if not rows:
+        return 0.0
+    start: float | datetime | None = rows[0].get("start")
+    if isinstance(start, (int, float)):
+        start = datetime.fromtimestamp(start, tz=UTC)
+    if start is not None and start >= first_start:
+        # The import replaces the newest rows; what lies before them stays
+        # and the sum goes on from there. A short look back finds that row
+        # as a rule, everything is read only across a longer gap.
+        for since in (first_start - timedelta(days=60), datetime(1800, 1, 1, tzinfo=UTC)):
+            found = await instance.async_add_executor_job(statistics_during_period, hass, since, first_start, {statistic_id}, "hour", None, {"sum"})
+            rows = list(found.get(statistic_id) or [])
+            if rows:
+                break
+        else:
+            return 0.0
+    total = rows[-1].get("sum")
+    return float(total) if total is not None else 0.0
+
+
 async def async_import_history(
     hass: HomeAssistant,
     *,
@@ -257,17 +284,7 @@ async def async_import_history(
                 skipped.append(suffix)
             continue
         statistic_id = f"{DOMAIN}:{statistic_prefix}_{suffix}"
-        first_start = source[0]["start"]
-        base = 0.0
-        last = await get_instance(hass).async_add_executor_job(get_last_statistics, hass, 1, statistic_id, True, {"sum"})
-        if last and last.get(statistic_id):
-            prev = last[statistic_id][0]
-            prev_start: float | datetime | None = prev.get("start")
-            if isinstance(prev_start, (int, float)):
-                prev_start = datetime.fromtimestamp(prev_start, tz=UTC)
-            prev_sum = prev.get("sum")
-            if prev_start is not None and prev_start < first_start and prev_sum is not None:
-                base = float(prev_sum)
+        base = await _sum_before(hass, statistic_id, source[0]["start"])
         stats = await hass.async_add_executor_job(_total_stats, source, column, base)
         if not stats:
             continue

@@ -143,6 +143,114 @@ async def test_parameters_that_could_not_be_read_are_named(hass: HomeAssistant, 
     assert "jp2000d0" not in coordinator.data.daily
 
 
+def with_gaps(late: set[str], broken: set[str] = frozenset(), value: float | None = None):
+    """A reader for which the files of `late` are not there yet and those of
+    `broken` do not hold the point; `value` replaces the usual values."""
+
+    async def reader(_session, run, point, params, _hints=None):
+        data = make_forecast(run, point, tuple(p for p in params if p not in late | broken))
+        if value is not None:
+            data.series = {param: [(ts, value) for ts, _old in rows] for param, rows in data.series.items()}
+        data.missing = [p for p in params if p in late | broken]
+        data.late = [p for p in params if p in late]
+        if not data.series:
+            raise OgdUnavailable("no forecast file could be read")
+        return data
+
+    return reader
+
+
+async def test_a_late_file_is_read_at_the_next_check(hass: HomeAssistant, swiss_now, fake_forecast, freezer) -> None:
+    """The files of a run do not all appear at once: what was not there yet
+    is asked for again after a quarter of an hour, and only that."""
+    _find, fetch = fake_forecast
+    late = {"tre200px", "rre150h0"}
+    fetch.side_effect = with_gaps(late, {"sre000h0"})
+    coordinator = ForecastCoordinator(hass, make_entry(hass))
+    await coordinator.async_refresh()
+    assert coordinator.data.missing == ["tre200px", "rre150h0", "sre000h0"]
+    assert coordinator.data.late == ["tre200px", "rre150h0"]
+
+    # still not there
+    fetch.reset_mock()
+    freezer.tick(timedelta(minutes=15))
+    await coordinator.async_refresh()
+    assert coordinator.last_update_success
+    assert fetched(fetch) == [("tre200px",), ("rre150h0",)]
+    assert coordinator.data.late == ["tre200px", "rre150h0"]
+
+    late.clear()
+    fetch.reset_mock()
+    freezer.tick(timedelta(minutes=15))
+    before = coordinator.data.requests_today
+    await coordinator.async_refresh()
+    snap = coordinator.data
+    assert fetched(fetch) == [("tre200px",), ("rre150h0",)]
+    assert fetch.call_args.args[1] == RUN
+    assert "tre200px" in snap.daily and "rre150h0" in snap.hourly
+    # a file that does not hold the point is not asked for again and again
+    assert (snap.missing, snap.late, snap.kept) == (["sre000h0"], [], {})
+    assert snap.requests_today == before + 3  # the probe and the two files
+
+    fetch.reset_mock()
+    freezer.tick(timedelta(minutes=15))
+    await coordinator.async_refresh()
+    assert fetch.call_count == 0
+
+
+async def test_a_late_file_keeps_the_values_of_the_run_before(hass: HomeAssistant, swiss_now, hass_storage, fake_forecast, freezer) -> None:
+    find, fetch = fake_forecast
+    entry = make_entry(hass)
+    coordinator = ForecastCoordinator(hass, entry)
+    await coordinator.async_refresh()
+    rain = coordinator.data.hourly["rre150h0"]
+
+    # the next run without its precipitation file: the hours known stay
+    late = {"rre150h0"}
+    fetch.side_effect = with_gaps(late, value=3.0)
+    freezer.move_to(NOW + HOUR)
+    find.return_value = RUN + HOUR
+    await coordinator.async_refresh()
+    snap = coordinator.data
+    assert snap.run == RUN + HOUR and snap.hourly["tre200h0"][0][1] == 3.0
+    assert snap.hourly["rre150h0"] == rain
+    assert snap.missing == ["rre150h0"] and snap.kept == {"rre150h0": NOW}
+
+    # what is late is still known after a restart
+    await coordinator.async_save_forecast()
+    again = ForecastCoordinator(hass, entry)
+    fetch.reset_mock()
+    late.clear()
+    await again.async_refresh()
+    assert again.restored is True and fetched(fetch) == [("rre150h0",)]
+    assert again.data.hourly["rre150h0"][0] == (RUN + HOUR, 3.0)
+    assert (again.data.missing, again.data.late, again.data.kept) == ([], [], {})
+
+    # values of a run that is itself too old to show are given up
+    late.add("rre150h0")
+    for hours in (6, 14):
+        freezer.move_to(NOW + hours * HOUR)
+        find.return_value = RUN + hours * HOUR
+        await coordinator.async_refresh()
+        assert ("rre150h0" in coordinator.data.hourly) is (hours == 6)
+    assert coordinator.data.kept == {} and coordinator.data.late == ["rre150h0"]
+
+
+async def test_late_files_for_the_days_without_the_hourly_forecast(hass: HomeAssistant, swiss_now, fake_forecast, freezer) -> None:
+    _find, fetch = fake_forecast
+    late = {"fu3010h1"}
+    fetch.side_effect = with_gaps(late)
+    coordinator = ForecastCoordinator(hass, make_entry(hass, {"hourly": False}))
+    await coordinator.async_refresh()
+    assert coordinator.data.late == ["fu3010h1"]
+    late.clear()
+    fetch.reset_mock()
+    freezer.tick(timedelta(minutes=15))
+    await coordinator.async_refresh()
+    assert fetched(fetch) == [("fu3010h1",)]
+    assert "fu3010h1" in coordinator.data.companions and coordinator.data.hourly == {}
+
+
 async def test_run_is_found_through_the_catalogue(hass: HomeAssistant, swiss_now, fake_forecast, caplog) -> None:
     find, _fetch = fake_forecast
     find.return_value = None

@@ -19,7 +19,7 @@
  * Served by the integration at /swiss_meteo_files/swiss-meteo-card.js.
  */
 
-const CARD_VERSION = "1.18.0";
+const CARD_VERSION = "1.18.1";
 const ICON_BASE = "/swiss_meteo_files/icons/";
 
 const LABELS = {
@@ -1798,7 +1798,8 @@ class SwissMeteoRadarCard extends HTMLElement {
   }
   _startLoop() {
     this._stopLoop();
-    if (!this._playing || this._frames.length < 2) return;
+    // the view can be left while the frames are read
+    if (!this.isConnected || !this._playing || this._frames.length < 2) return;
     const speed = Math.max(100, Number(this._config.speed) || 400);
     this._timer = setInterval(() => {
       const last = this._frames.length - 1;

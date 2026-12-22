@@ -929,6 +929,8 @@ class ForecastData:
     series: dict[str, list[tuple[datetime, float | None]]] = field(default_factory=dict)
     stats: ReadStats = field(default_factory=ReadStats)
     missing: list[str] = field(default_factory=list)
+    # those of the missing whose file is not there yet or did not answer
+    late: list[str] = field(default_factory=list)
 
 
 async def async_fetch_forecast(
@@ -940,7 +942,9 @@ async def async_fetch_forecast(
 ) -> ForecastData:
     """All requested parameters of a run for a point. A parameter whose
     file is missing or unreadable is listed in `missing` rather than
-    failing the whole fetch; the entities then show what there is.
+    failing the whole fetch; the entities then show what there is. Where
+    another try is worth it (the file is not published yet, or the host did
+    not answer) the parameter is in `late` as well.
     `hints` is the caller's memory of where the point stood (see
     `async_read_point`); it is updated in place."""
     data = ForecastData(run=run, point=point)
@@ -953,6 +957,8 @@ async def async_fetch_forecast(
         except OgdError as err:
             _LOGGER.debug("Forecast %s for %s not read: %s", param, point, err)
             data.missing.append(param)
+            if isinstance(err, OgdUnavailable):
+                data.late.append(param)
 
     await asyncio.gather(*(one(p) for p in params))
     if not data.series:

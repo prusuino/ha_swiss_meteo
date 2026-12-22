@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.18.1 — 2026-12-22
+
+- **Fixed: the rain radar could go unavailable when MeteoSwiss published its frames a little later than usual.** A late frame is asked for again.
+- **Fixed: values were missing until the next forecast run when single files were not published yet.** They now stay as they were and are read at the next check, a quarter of an hour later.
+- **Fixed: *Rain expected* was "off" without any precipitation forecast.** It is unknown in that case.
+- **Fixed: no radar on the Switzerland map on days when MeteoSwiss names the frames differently.**
+- **Fixed: importing the station history again for a shorter period made the totals drop to zero** at the start of that period (precipitation, sunshine, evaporation, heating degree days). Totals that already show such a drop are repaired by importing the longer period once more.
+- Fixed: the radar card kept running in the background when the view was left while it was loading, and read the website forecast when the card shows none.
+
 ## 1.18.0 — 2026-12-22
 
 - **New: weather where a person is.** On an entry, **Add a person to follow** names a person or a device tracker. The rain on the radar and the official warnings are then told for where that person is, and move with them: a device *Weather with <name>* with the minutes until rain, *Rain approaching*, the warning level and *Warning active*. The warning triggers and the warning condition take the two warning entities as well. Nothing more is read for it — the radar composite and the list of warnings cover the whole country — and the position never leaves Home Assistant. Up to five persons per entry.

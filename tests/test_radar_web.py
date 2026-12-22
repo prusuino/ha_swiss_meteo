@@ -3,6 +3,7 @@ legend, and that nothing of it runs unless the entry asks for it."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -11,6 +12,8 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.swiss_meteo.const import CONF_RADAR_WEB
 from custom_components.swiss_meteo.radar_web import contour, fill, legend_rates, rate_of, steps
+
+from .feeds import setup_everything
 
 # A grid with one cell per unit: column = i / 2, row = 640 - j / 2.
 COORDS = {"system": "LV95", "x_min": 255.0, "x_max": 965.0, "x_count": 710, "y_min": -160.0, "y_max": 480.0, "y_count": 640}
@@ -100,3 +103,20 @@ async def test_website_forecast_is_off_by_default(hass: HomeAssistant, setup_int
     result = await entry.runtime_data.radar.async_frames_for_card(forecast_minutes=1440, types=True, lightning=True)
     assert result["source"] == "open_data"
     assert result["website"] is False
+
+
+async def test_how_far_the_card_wants_the_website_forecast(hass: HomeAssistant, setup_integration, monkeypatch) -> None:
+    """No figure means an hour; 0 means no forecast, and then none is read."""
+    entry = await setup_everything(hass, setup_integration)
+    radar = entry.runtime_data.radar
+    asked: list[int] = []
+
+    async def forecast(_hass, _newest, minutes, _types):
+        asked.append(minutes)
+        return []
+
+    radar.web = SimpleNamespace(async_forecast=forecast)
+    await radar.async_frames_for_card()
+    await radar.async_frames_for_card(forecast_minutes=30)
+    await radar.async_frames_for_card(forecast_minutes=0)
+    assert asked == [60, 30]
