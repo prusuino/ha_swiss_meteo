@@ -347,7 +347,7 @@ def test_loop_frames_past_and_extrapolated() -> None:
 @pytest.fixture
 def no_wait():
     """The pause between two history frames, without the waiting."""
-    with patch(ASYNCIO, SimpleNamespace(sleep=AsyncMock())) as fake:
+    with patch(ASYNCIO, SimpleNamespace(Lock=asyncio.Lock, sleep=AsyncMock())) as fake:
         yield fake.sleep
 
 
@@ -525,7 +525,7 @@ async def test_history_runs_once_and_stops_at_an_error(hass: HomeAssistant, swis
     async def wait(_seconds: float) -> None:
         await gate.wait()
 
-    with patch(ASYNCIO, SimpleNamespace(sleep=wait)), patch(SESSION, return_value=session):
+    with patch(ASYNCIO, SimpleNamespace(Lock=asyncio.Lock, sleep=wait)), patch(SESSION, return_value=session):
         await coordinator.async_refresh()
         await asyncio.sleep(0)
         running = coordinator._backfill

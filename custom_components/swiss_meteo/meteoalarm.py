@@ -15,6 +15,7 @@ Levels are MeteoAlarm's three colours: yellow (moderate), orange
 (severe), red (extreme)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from collections.abc import Collection, Mapping
@@ -520,6 +521,9 @@ class WarningsCoordinator(DataUpdateCoordinator[WarningsData]):
         self._length: str | None = None  # its length then
         self._read_at: datetime | None = None
         self._alerts: dict[str, dict[str, Any]] = {}  # alerts read in full, by identifier
+        # The regular read and the judgement for a moved person both await
+        # downloads and share the feed, the alerts and the data: one at a time.
+        self._judging = asyncio.Lock()
 
     def _count(self, nbytes: int) -> None:
         if self._account is not None:
@@ -570,12 +574,20 @@ class WarningsCoordinator(DataUpdateCoordinator[WarningsData]):
         spots = [("", self.lat, self.lon)] + [(place.key, place.lat, place.lon) for place in self.places]
         spots += [(key, position[0], position[1]) for key, position in self._spots.items() if position is not None]
         found = {key: covering(entries, lat, lon, now) for key, lat, lon in spots}
-        for here in found.values():
-            for entry in here:
-                if entry.identifier not in self._alerts:
-                    if not entry.cap_url:
-                        raise WarningsError("MeteoAlarm feed names no alert document")
-                    self._alerts[entry.identifier] = parse_cap(await self._get(session, entry.cap_url))
+        for key, here in list(found.items()):
+            try:
+                for entry in here:
+                    if entry.identifier not in self._alerts:
+                        if not entry.cap_url:
+                            raise WarningsError("MeteoAlarm feed names no alert document")
+                        self._alerts[entry.identifier] = parse_cap(await self._get(session, entry.cap_url))
+            except (aiohttp.ClientError, TimeoutError, ValueError, WarningsError) as err:
+                if not key:
+                    raise
+                # An alert that cannot be read costs the place it covers its
+                # answer until the next read, not the entry its warnings.
+                _LOGGER.debug("Warnings of a further place not told: %s", err)
+                del found[key]
         listed = {entry.identifier for entry in entries}
         self._alerts = {identifier: alert for identifier, alert in self._alerts.items() if identifier in listed}
         unlocated = sum(1 for entry in entries if not entry.rings)
@@ -588,7 +600,7 @@ class WarningsCoordinator(DataUpdateCoordinator[WarningsData]):
             return data
 
         data = at("", self.lat, self.lon)
-        data.places = {key: at(key, lat, lon) for key, lat, lon in spots[1:]}
+        data.places = {key: at(key, lat, lon) for key, lat, lon in spots[1:] if key in found}
         return data
 
     @callback
@@ -600,25 +612,27 @@ class WarningsCoordinator(DataUpdateCoordinator[WarningsData]):
     async def async_spots_moved(self) -> None:
         """Somebody moved: tell the warnings for where they are now, from
         the feed as it was last read. Only an alert not read yet is fetched."""
-        if not self._spots or self._entries is None or self.data is None:
-            return
-        fetched = self.data.fetched
-        try:
-            data = await self._async_judge(async_get_clientsession(self.hass), dt_util.utcnow())
-        except (aiohttp.ClientError, TimeoutError, ValueError, WarningsError) as err:
-            _LOGGER.debug("Warnings not told anew for a moved person: %s", err)
-            return
-        # nothing was read anew: the list is as old as it was
-        data.fetched = fetched
-        for place in data.places.values():
-            place.fetched = fetched
-        self.data = data
+        async with self._judging:
+            if not self._spots or self._entries is None or self.data is None:
+                return
+            fetched = self.data.fetched
+            try:
+                data = await self._async_judge(async_get_clientsession(self.hass), dt_util.utcnow())
+            except (aiohttp.ClientError, TimeoutError, ValueError, WarningsError) as err:
+                _LOGGER.debug("Warnings not told anew for a moved person: %s", err)
+                return
+            # nothing was read anew: the list is as old as it was
+            data.fetched = fetched
+            for place in data.places.values():
+                place.fetched = fetched
+            self.data = data
         self.async_update_listeners()
 
     async def _async_update_data(self) -> WarningsData:
         now = dt_util.utcnow()
         try:
-            data = await self._async_read(now)
+            async with self._judging:
+                data = await self._async_read(now)
         except (aiohttp.ClientError, TimeoutError, ValueError, WarningsError) as err:
             # An hour without the feed is worth a word under Repairs.
             self.issues.failure("warnings_unreachable", {"error": str(err) or type(err).__name__}, after=_ISSUE_AFTER)

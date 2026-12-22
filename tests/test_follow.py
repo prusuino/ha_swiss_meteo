@@ -3,6 +3,7 @@ the radar and the warnings tell for them, the entities a person gets and
 the dialog that adds one."""
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
@@ -19,7 +20,7 @@ from custom_components.swiss_meteo.diagnostics import async_get_config_entry_dia
 from custom_components.swiss_meteo.follow import Follower, distance_km, followers, position_of
 
 from .conftest import ENTRY_DATA, ENTRY_ID, find_device
-from .fakes import FakeSession
+from .fakes import FakeResponse, FakeSession
 from .feeds import EVERYTHING, feeds
 from .test_config_flow import BERN
 from .test_meteoalarm import LATER, alert, info
@@ -303,3 +304,62 @@ async def test_unloading_forgets_a_move_not_judged_yet(hass: HomeAssistant, load
     assert follow._settle is not None
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert follow._settle is None
+
+
+async def test_a_move_and_a_read_at_the_same_time(hass: HomeAssistant, loaded, freezer) -> None:
+    """A move judged on the list as it was must not replace what a read
+    that began meanwhile found for the entry's own point."""
+    entry, session = loaded
+    warnings = entry.runtime_data.warnings
+    anna_is(hass, ZURICH)
+    await settle(hass, freezer)
+    assert warnings.data.level() == "yellow"
+    warnings._alerts.pop("bern", None)  # to be read again when she is back
+    severe = info(level="3; orange; Severe", kind="3; Thunderstorm", headline="Severe thunderstorms")
+    session.routes.update(warning_routes({"warnings": [*PAYLOAD["warnings"], alert("new", severe)]}))
+    gate = asyncio.Event()
+    read = warnings._get
+
+    async def _slow(client: Any, url: str) -> bytes:
+        if url.endswith("uuid-bern"):
+            await gate.wait()
+        return await read(client, url)
+
+    with patch.object(warnings, "_get", _slow):
+        warnings.async_move_spot("personanna0001", (BERN.lat, BERN.lon))
+        move = hass.async_create_task(warnings.async_spots_moved())
+        warnings._read_at = None
+        refresh = hass.async_create_task(warnings.async_refresh())
+        for _ in range(20):
+            await asyncio.sleep(0)
+        gate.set()
+        await asyncio.gather(move, refresh)
+    assert warnings.last_update_success
+    assert warnings.data.level() == "orange"
+    assert warnings.data.places["personanna0001"].level() == "orange"
+
+
+async def test_an_unreadable_alert_at_a_person_leaves_the_entry_its_warnings(hass: HomeAssistant, enable_custom_integrations, swiss_now, fake_forecast) -> None:
+    mock_component(hass, "recorder")
+    anna_is(hass, (BERN.lat, BERN.lon))
+    entry = make_entry(hass, ANNA)
+    routes = warning_routes(PAYLOAD)
+    broken = next(url for url in routes if url.endswith("uuid-bern"))
+    with feeds({**routes, broken: FakeResponse(500)}):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("sensor.swiss_meteo_0001_warning_level").state == "yellow"
+    # not "none": nobody knows what holds in Bern
+    assert hass.states.get(LEVEL).state == "unknown"
+
+
+async def test_only_who_moved_is_judged_anew_by_the_radar(hass: HomeAssistant, loaded) -> None:
+    entry, _session = loaded
+    radar = entry.runtime_data.radar
+    with patch.object(radar, "_analyse_spots", wraps=radar._analyse_spots) as analyse:
+        await radar.async_spots_moved()
+        assert analyse.call_count == 0
+        radar.async_move_spot("personanna0001", ZURICH)
+        await radar.async_spots_moved()
+        assert analyse.call_count == 1
+    assert radar.spots["personanna0001"].raining is True

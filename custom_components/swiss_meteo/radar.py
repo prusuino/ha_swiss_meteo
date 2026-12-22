@@ -426,6 +426,8 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         self._spots: dict[str, tuple[int, int] | None] = {follower.key: None for follower in followers(entry)}
         self._fields: list[tuple[datetime, array[float]]] = []
         self.spots: dict[str, RadarData | None] = {}
+        self._moved: set[str] = set()  # who moved since the last judgement
+        self._judging = asyncio.Lock()
         if not (0 <= self.row < ROWS and 0 <= self.col < COLS):
             raise ValueError("point outside the radar composite")
         # The forecast of the MeteoSwiss website, only where the entry asks for it.
@@ -490,11 +492,12 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
             if 0 <= row < ROWS and 0 <= col < COLS:
                 pixel = (row, col)
         self._spots[key] = pixel
+        self._moved.add(key)
 
-    def _analyse_spots(self, now: datetime) -> dict[str, RadarData | None]:
-        """The radar where each person is, from the whole fields held."""
+    def _analyse_spots(self, spots: dict[str, tuple[int, int] | None], now: datetime) -> dict[str, RadarData | None]:
+        """The radar at the given pixels, from the whole fields held."""
         out: dict[str, RadarData | None] = {}
-        for key, pixel in self._spots.items():
+        for key, pixel in spots.items():
             if pixel is None or not self._fields:
                 out[key] = None
                 continue
@@ -504,9 +507,13 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
     async def async_spots_moved(self) -> None:
         """Somebody moved: tell the rain for where they are now, without
         waiting for the next frame."""
-        if not self._spots or not self._fields:
-            return
-        self.spots = await self.hass.async_add_executor_job(self._analyse_spots, dt_util.utcnow())
+        async with self._judging:
+            if not self._moved or not self._fields:
+                return
+            # only those who moved: a wide rain field takes a while to analyse
+            moved = {key: self._spots[key] for key in self._moved}
+            self._moved.clear()
+            self.spots |= await self.hass.async_add_executor_job(self._analyse_spots, moved, dt_util.utcnow())
         self.async_update_listeners()
 
     async def _load_newest(self, session: aiohttp.ClientSession, want: datetime) -> bool:
@@ -583,7 +590,9 @@ class RadarCoordinator(DataUpdateCoordinator[RadarData]):
         self._missing = {ts for ts in self._missing if ts >= cutoff}
         self._named = {ts: url for ts, url in self._named.items() if ts >= cutoff}
         if self._spots:
-            self.spots = await self.hass.async_add_executor_job(self._analyse_spots, now)
+            async with self._judging:
+                self._moved.clear()
+                self.spots = await self.hass.async_add_executor_job(self._analyse_spots, dict(self._spots), now)
         return await self.hass.async_add_executor_job(analyse, list(self._frames), now)
 
     async def _fill_history(self) -> None:

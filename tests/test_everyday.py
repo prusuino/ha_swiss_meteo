@@ -12,7 +12,7 @@ from custom_components.swiss_meteo.coordinator import StationCoordinator
 from custom_components.swiss_meteo.derived import apparent_temperature, pressure_trend
 from custom_components.swiss_meteo.ogd import StationReading, async_fetch_station_reading, station_now_url
 
-from .conftest import NOW, make_entry
+from .conftest import NOW, RUN, make_entry
 from .fakes import FakeSession
 from .feeds import READING, entity, forecast_with, precip_reading, setup_everything, station_reading
 
@@ -375,4 +375,28 @@ async def test_hours_beyond_the_window_do_not_count(hass: HomeAssistant, setup_i
     # 06:00 of the day after is the 20th hour of the run and the 19th from now
     fake_forecast[1].side_effect = forecast_with({"rre150h0": {20: 1.0}, "tre200h0": {20: -2.0}})
     await setup_integration()
+    assert state(hass, "slippery_expected") == "off"
+
+
+async def test_the_evening_rain_still_counts_when_the_next_run_starts_after_it(hass: HomeAssistant, setup_integration, fake_forecast, freezer) -> None:
+    fake_forecast[1].side_effect = forecast_with({"rre150h0": {8: 0.4}, "tre200h0": {10: 0.5, 11: -1.0, 12: -1.0}})
+    entry = await setup_integration()
+    coordinator = entry.runtime_data.forecast
+    # 19:20: the run of 19:00 no longer tells of the rain at 18:00
+    freezer.move_to(RUN + timedelta(hours=9, minutes=20))
+    fake_forecast[0].return_value = RUN + timedelta(hours=9)
+    fake_forecast[1].side_effect = forecast_with({"tre200h0": {1: 0.5, 2: -1.0, 3: -1.0}})
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert state(hass, "slippery_expected") == "on"
+    slippery = attributes(hass, "slippery_expected")
+    assert (slippery["cause"], slippery["slippery_hours"]) == ("refreezing", 3)
+    # and it outlives a restart
+    assert [amount for _ts, amount in coordinator._forecast_to_store()["wet"]["rre150h0"] if amount] == [0.4]
+    # at 01:20 the rain is more than six hours old
+    freezer.move_to(RUN + timedelta(hours=15, minutes=20))
+    fake_forecast[0].return_value = RUN + timedelta(hours=15)
+    fake_forecast[1].side_effect = forecast_with({"tre200h0": {0: -1.0, 1: -1.0}})
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
     assert state(hass, "slippery_expected") == "off"

@@ -337,7 +337,8 @@ def slippery_ahead(snap: ForecastSnapshot, hours: int = SLIPPERY_WINDOW_HOURS) -
         return None
     start = hour_floor(dt_util.utcnow())
     end = start + timedelta(hours=hours)
-    rain = {ts: amount for ts, amount in amounts if amount is not None}
+    # the hours before the run come from the runs before it
+    rain = {ts: amount for ts, amount in [*snap.wet, *amounts] if amount is not None}
     kinds = {ts: precipitation_kind(code) for ts, code in snap.hourly.get("jww003i0") or []}
     risky: list[tuple[datetime, str]] = []
     lowest: float | None = None

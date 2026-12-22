@@ -4,6 +4,7 @@ feed and two radar frames. `setup_everything` loads the invented entry
 with all of it switched on."""
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
@@ -112,7 +113,7 @@ def feeds(routes: dict[str, Any] | None = None, reading: Any = None, precip: Any
         patch(SESSIONS[0], return_value=session),
         patch(SESSIONS[1], return_value=session),
         patch(SESSIONS[2], return_value=session),
-        patch(RADAR_ASYNCIO, SimpleNamespace(sleep=AsyncMock())),
+        patch(RADAR_ASYNCIO, SimpleNamespace(Lock=asyncio.Lock, sleep=AsyncMock())),
     ):
         yield session
 

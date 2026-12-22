@@ -95,7 +95,7 @@ def held_feeds(gate: asyncio.Event, routes: dict[str, Any] | None = None, precip
         patch(SESSIONS[0], return_value=session),
         patch(SESSIONS[1], return_value=session),
         patch(SESSIONS[2], return_value=session),
-        patch(RADAR_ASYNCIO, SimpleNamespace(sleep=AsyncMock())),
+        patch(RADAR_ASYNCIO, SimpleNamespace(Lock=asyncio.Lock, sleep=AsyncMock())),
     ):
         yield session
 

@@ -84,6 +84,9 @@ class ForecastSnapshot:
     # the few hourly series the daily forecast is completed from while the
     # hourly forecast is switched off (DAILY_COMPANION_PARAMS)
     companions: dict[str, Series] = field(default_factory=dict)
+    # the precipitation of the last hours as earlier runs told it: a run starts
+    # an hour or two before now, and what fell before that may still lie
+    wet: Series = field(default_factory=list)
     daily_fetched: datetime | None = None
     hourly_fetched: datetime | None = None
     missing: list[str] = field(default_factory=list)
@@ -93,6 +96,18 @@ class ForecastSnapshot:
     bytes_today: int = 0
     last_requests: int = 0
     last_bytes: int = 0
+
+
+# How many hours of past precipitation are kept (derived.py looks back six).
+_WET_HOURS = 6
+
+
+def past_precipitation(snap: ForecastSnapshot, now: datetime) -> Series:
+    """The precipitation of the last six full hours from the runs read so
+    far, to be kept when the next run takes their place."""
+    this_hour = now.replace(minute=0, second=0, microsecond=0)
+    known = dict(snap.wet) | dict(snap.hourly.get("rre150h0") or [])
+    return [(ts, known[ts]) for ts in sorted(known) if this_hour - timedelta(hours=_WET_HOURS) <= ts < this_hour]
 
 
 # A kept run older than this is no forecast any more: the entities go unavailable.
@@ -210,6 +225,7 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             "daily": _series_out(snap.daily),
             "hourly": _series_out(snap.hourly),
             "companions": _series_out(snap.companions),
+            "wet": _series_out({"rre150h0": snap.wet}),
             "daily_fetched": snap.daily_fetched.timestamp() if snap.daily_fetched else None,
             "hourly_fetched": snap.hourly_fetched.timestamp() if snap.hourly_fetched else None,
             "missing": snap.missing,
@@ -232,6 +248,7 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             daily = _series_in(stored.get("daily"))
             hourly = _series_in(stored.get("hourly"))
             companions = _series_in(stored.get("companions"))
+            wet = _series_in(stored.get("wet") or {}).get("rre150h0", [])
             daily_fetched = _time_in(stored.get("daily_fetched"))
             hourly_fetched = _time_in(stored.get("hourly_fetched"))
             missing = [str(param) for param in stored.get("missing") or []]
@@ -243,6 +260,7 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         snap = self._snapshot
         snap.run, snap.daily, snap.hourly, snap.companions = run, daily, hourly, companions
         snap.daily_fetched, snap.hourly_fetched, snap.missing = daily_fetched, hourly_fetched, missing
+        snap.wet = wet
         self.restored = True
         _LOGGER.debug("Forecast run %s taken from the last session", run)
 
@@ -334,6 +352,7 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             if need_hourly:
                 params = HOURLY_PARAMS + (EXTENDED_PARAMS if self.extended_enabled else ())
                 data = await async_fetch_forecast(session, run, self.point, params, self._hints)
+                snap.wet = past_precipitation(snap, now)
                 snap.hourly = data.series
                 snap.hourly_fetched = now
                 missing += data.missing
