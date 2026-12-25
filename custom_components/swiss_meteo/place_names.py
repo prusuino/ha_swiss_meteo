@@ -17,6 +17,11 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from .const import POINT_TYPE_POSTAL
+from .ogd import Point
+
+_MAX_MATCHES = 12  # places a search offers
+
 # name in the MeteoSwiss point list -> the place's other names
 EXONYMS: dict[str, tuple[str, ...]] = {
     # cantonal capitals and cities
@@ -111,3 +116,52 @@ def named_otherwise(query: str) -> set[str]:
     if len(query) < 3:
         return set()
     return {name for other, name in _BY_EXONYM.items() if other.startswith(query)}
+
+
+def search_points(points: list[Point], text: str) -> list[Point]:
+    """The points whose postal code or name matches the text: postal code
+    prefix first, then the place of exactly that name, then names starting
+    with the text, then names containing it. The text may also be '8001 Zürich' style; the postal code alone
+    decides then. Names are compared without accents (Geneve, Zuerich),
+    and a place is also found under its name in another national language
+    or in English (Genf, Ginevra, Geneva: see place_names.py)."""
+    typed = " ".join(text.split())
+    if not typed:
+        return []
+    first = typed.split(" ", 1)[0]
+    plz = first if first.isdigit() else ""
+    name_q = plain_query(typed[len(first):] if plz else typed)
+    if not plz and not name_q:
+        return []
+    others = named_otherwise(name_q)
+
+    def rank(point: Point) -> int:
+        """1: the name is the text, or the place the text names in another
+        language, 2: the name starts with the text, 3: it contains the
+        text, 0: no match."""
+        forms = spellings(point.name or "")
+        if name_q in forms or any(forms[0] == other or forms[0].startswith(other + " ") for other in others):
+            return 1
+        if any(form.startswith(name_q) for form in forms):
+            return 2
+        return 3 if any(name_q in form for form in forms) else 0
+
+    tiers: tuple[list[Point], list[Point], list[Point], list[Point]] = ([], [], [], [])
+    for p in points:
+        code = str(p.postal_code or "")
+        if plz:
+            if code.startswith(plz) and (not name_q or rank(p)):
+                tiers[0].append(p)
+            continue
+        if found := rank(p):
+            tiers[found].append(p)
+    # places (postal-code centres) before stations and mountain points within each tier
+    out = [p for tier in tiers for p in sorted(tier, key=lambda p: (p.point_type != POINT_TYPE_POSTAL, str(p.postal_code or ""), p.name or ""))]
+    if plz and not out and len(plz) >= 3:
+        # no such postal code in the list (3000 Bern has only its delivery
+        # districts 3004…): offer the numerically nearest codes of the area
+        target = int(plz.ljust(4, "0")[:4])
+        near = [p for p in points if str(p.postal_code or "").isdigit() and str(p.postal_code)[:2] == plz[:2] and (not name_q or rank(p))]
+        near.sort(key=lambda p: (abs(int(p.postal_code) - target), p.name or ""))
+        out = near
+    return out[:_MAX_MATCHES]

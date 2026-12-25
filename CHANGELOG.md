@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.0 — 2026-12-25
+
+- **New: ask your voice assistant about the weather.** "Will it rain this afternoon?", "What is the weather like in Lugano tomorrow?", "When can I hang the laundry out?" If your assistant uses a language model with access to Assist, it now has two tools with the MeteoSwiss data: the weather of a place, and the best window of some hours (driest, sunniest, calmest). Nothing to set up; it needs Home Assistant 2026.10 or newer. Home Assistant's built-in assistant without a language model does not use them.
+- For your own places it knows the conditions now, rain on the radar, the official warnings, the days and the hours. For any other place in Switzerland it knows the days and, where warnings are switched on, the warnings.
+- Your own places are used once you have exposed their weather entity to the assistant.
+
 ## 1.18.1 — 2026-12-22
 
 - **Fixed: the rain radar could go unavailable when MeteoSwiss published its frames a little later than usual.** A late frame is asked for again.

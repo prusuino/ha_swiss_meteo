@@ -337,6 +337,32 @@ For a bathroom after the shower, a cellar in summer (where airing on a warm day 
 
 What it costs: nothing. The station's values are read anyway, and the room's sensors are states of Home Assistant. The answer is about now: MeteoSwiss publishes no humidity forecast as open data, so the integration cannot say when the best hour for airing will be later today. The air outside is the one of the weather station, which may stand some kilometres away; the water in the air changes far less over that distance than the temperature does. An entry takes up to ten rooms and needs a weather station. A room sensor that has not reported for three hours is not read.
 
+## Voice assistant
+
+If your voice assistant uses a language model (one of Home Assistant's conversation integrations for cloud or local models, with **Assist** selected under *Control Home Assistant*), it can look up the MeteoSwiss forecast by itself, from Home Assistant 2026.10 on. Ask for example:
+
+- "Will it rain this afternoon?"
+- "What is the weather like in Lugano tomorrow?"
+- "Is there a storm warning?"
+- "When is the best time today to hang the laundry out?"
+
+**One step first:** expose the weather entity of your place under **Settings → Voice assistants → Expose**. Without it the assistant asks for a place, and knows of it only what it knows of any other.
+
+| | Your own places | Any other place in Switzerland |
+|---|---|---|
+| The next days: weather, high, low, precipitation | yes | yes |
+| The hours of a day | yes, with the hourly forecast on | no |
+| Conditions now, rain approaching on the radar | yes | no |
+| Official warnings | yes, with warnings on | type, level and time, with warnings on |
+| Best window of each day (driest, sunniest, calmest), in daylight or at night | yes, with the hourly forecast on | no |
+
+Good to know:
+
+- **What it reads.** Questions about your own places read nothing. The first question about another place reads the list of places (kept for a week) and the country's four daily files (about 0.8 MB, kept for three hours); it counts towards the traffic sensor. Without such a question nothing is read.
+- **What the language model learns.** The names of the places whose weather entity you have exposed, what you ask, and the answers. Home Assistant itself exposes new temperature and humidity sensors to the assistant by default, and their names contain the place too; take them out under *Expose* if you do not want that. The persons you follow are never told by these tools.
+- **Only reading.** The tools change nothing.
+- **Not without a language model.** Home Assistant's built-in assistant only understands fixed sentences and does not use these tools.
+
 ## Automations
 
 ### Triggers and conditions in the automation editor

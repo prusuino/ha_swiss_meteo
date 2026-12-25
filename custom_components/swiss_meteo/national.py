@@ -10,6 +10,9 @@ many cards and entries there are:
   0.2 MB each compressed, all 5800 points of the country), at most every
   three hours.
 * Warnings: the MeteoAlarm feed the entries read anyway; no further request.
+* Any place: a voice assistant may ask for a place that is not set up. Its
+  days are looked up in the four daily files (0.8 MB compressed together),
+  read then and kept compressed for three hours.
 * Radar: the composite files of the last hour (30 to 160 KB each), and the
   day's catalogue entry (160 KB) when they are not there under their usual name.
 """
@@ -33,7 +36,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, USER_AGENT
 from .meteoalarm import FeedEntry
-from .ogd import OgdError, OgdUnavailable, async_find_latest_run, forecast_file_url
+from .ogd import OgdError, OgdUnavailable, Point, async_fetch_points, async_find_latest_run, forecast_file_url
+from .place_names import search_points
 from .radar import (
     _CATALOGUE_EVERY,
     COLS,
@@ -50,6 +54,7 @@ from .radar import (
     lv95,
     slot,
 )
+from .traffic import metered
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,6 +63,8 @@ _FORECAST_MAX_AGE = timedelta(hours=3)
 _FORECAST_KEEP = timedelta(hours=12)  # an older forecast is not shown any more
 _RETRY_AFTER = timedelta(minutes=10)  # after a failed read
 _PARAMS = {"jp2000d0": "symbol", "tre200px": "high", "tre200pn": "low"}
+_ANY_PARAMS = {**_PARAMS, "rka150p0": "rain"}
+_POINTS_KEEP = timedelta(days=7)  # the list of the forecast points hardly changes
 
 Account = Callable[[int, int], None]
 
@@ -134,6 +141,22 @@ def parse_daily(bodies: dict[str, bytes]) -> list[dict[str, Any]]:
     return out
 
 
+def point_days(packed: dict[str, bytes], point: Point) -> list[dict[str, Any]]:
+    """One point's days out of the compressed daily files."""
+    prefix = f"{point.point_id};{point.point_type};".encode()
+    days: dict[str, dict[str, float]] = {}
+    for param, body in packed.items():
+        for line in zlib.decompress(body).splitlines():
+            if not line.startswith(prefix):
+                continue
+            fields = line.decode("latin-1").split(";")
+            try:
+                days.setdefault(fields[2][:8], {})[_ANY_PARAMS[param]] = float(fields[3])
+            except (IndexError, ValueError):
+                continue
+    return [{"date": f"{d[:4]}-{d[4:6]}-{d[6:]}", **values} for d, values in sorted(days.items())]
+
+
 def _thin(ring: list[tuple[float, float]]) -> list[list[float]]:
     """The ring in LV95 kilometres on a 200 m grid, repeated points dropped."""
     out: list[list[float]] = []
@@ -195,6 +218,11 @@ class NationalData:
         self._code = DEFAULT_CODE  # composite code of the newest frame names
         self._named: dict[datetime, str] = {}  # slot -> URL, as the catalogue lists it
         self._catalogue_at: datetime | None = None
+        self._any_lock = asyncio.Lock()
+        self._points: list[Point] = []
+        self._points_at: datetime | None = None
+        self._packed: dict[str, bytes] = {}
+        self._packed_at: datetime | None = None
 
     async def _get(self, session: aiohttp.ClientSession, url: str, account: Account | None) -> bytes:
         try:
@@ -247,6 +275,38 @@ class NationalData:
             iso = today.isoformat()
             places = [{**p, "days": [d for d in p["days"] if d["date"] >= iso]} for p in self._forecast]
             return {"run": self._run.isoformat() if self._run else None, "places": places}
+
+    async def async_any_place(self, query: str, account: Account | None = None) -> tuple[list[Point], list[dict[str, Any]]]:
+        """The places a name (or postal code) stands for, best match first,
+        and the days of the first one. Raises OgdError when the files cannot
+        be read and nothing recent is at hand."""
+        async with self._any_lock:
+            now = dt_util.utcnow()
+            session = async_get_clientsession(self._hass)
+            if self._points_at is None or now - self._points_at >= _POINTS_KEEP:
+                with metered(account):
+                    self._points = await async_fetch_points(session)
+                self._points_at = now
+            matches = await self._hass.async_add_executor_job(search_points, self._points, query)
+            if not matches:
+                return [], []
+            if self._packed_at is None or now - self._packed_at >= _FORECAST_MAX_AGE:
+                try:
+                    run = await async_find_latest_run(session, now)
+                    if run is None:
+                        raise OgdUnavailable("no forecast run for the last hours")
+                    packed: dict[str, bytes] = {}
+                    for param in _ANY_PARAMS:
+                        body = await self._get(session, forecast_file_url(run, param), account)
+                        packed[param] = await self._hass.async_add_executor_job(zlib.compress, body)
+                    self._packed, self._packed_at = packed, now
+                except OgdError as err:
+                    if self._packed_at is None or now - self._packed_at > _FORECAST_KEEP:
+                        raise
+                    _LOGGER.debug("Daily files not read, keeping the last ones: %s", err)
+            days = await self._hass.async_add_executor_job(point_days, self._packed, matches[0])
+        today = dt_util.now().date().isoformat()
+        return matches, [day for day in days if day["date"] >= today]
 
     async def _read_frames(self, session: aiohttp.ClientSession, newest: datetime, account: Account | None) -> None:
         """The frames of the last hour that are not held yet."""

@@ -149,10 +149,13 @@ def max_gust(snap: ForecastSnapshot, hours: int = WIND_WINDOW_HOURS) -> tuple[da
     return best
 
 
-def best_window(snap: ForecastSnapshot, hours: int, within: int, criterion: str) -> dict[str, Any] | None:
+def best_window(
+    snap: ForecastSnapshot, hours: int, within: int, criterion: str, between: dict[date, tuple[int, int]] | None = None
+) -> dict[str, Any] | None:
     """The best `hours`-hour window starting within the coming `within`
     hours: least precipitation (dry), most sunshine (sunny) or lowest gusts
-    (calm); ties go to the earlier window. None when the run does not cover
+    (calm); ties go to the earlier window. With `between` only windows that
+    lie on one of its local days, between the two hours given for it. None when the run does not cover
     a full window."""
     rain = dict(snap.hourly.get("rre150h0") or [])
     sun = dict(snap.hourly.get("sre000h0") or [])
@@ -165,6 +168,11 @@ def best_window(snap: ForecastSnapshot, hours: int, within: int, criterion: str)
         hours_in = [start + timedelta(hours=h) for h in range(hours)]
         if any(h not in rain for h in hours_in):
             continue
+        if between is not None:
+            begins = dt_util.as_local(start)
+            first_hour, last_hour = between.get(begins.date(), (24, 0))
+            if begins.hour < first_hour or begins.hour + hours > last_hour:
+                continue
         p = sum(rain.get(h) or 0.0 for h in hours_in)
         sh = sum(sun.get(h) or 0.0 for h in hours_in) / 60.0
         g = max((gust.get(h) or 0.0) for h in hours_in)
