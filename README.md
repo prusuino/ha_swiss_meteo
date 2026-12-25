@@ -69,6 +69,7 @@
 - **Pollen with the MeteoSwiss load classes**: seven species from the nearest of the 15 pollen stations.
 - **Rain from a gauge nearby**: MeteoSwiss runs about 140 automatic rain gauges besides its weather stations. Where one is closer to you, the measured precipitation comes from it.
 - **Optional: air quality, UV index and pollen forecast**: a switch (off by default) adds them from Open-Meteo — modelled values on a device of their own, labelled as not official MeteoSwiss data.
+- **Ask your voice assistant**: with a language model behind it, it answers weather questions for your own places by the hour and for any other place in Switzerland by the day ([how it works](https://github.com/prusuino/ha_swiss_meteo#voice-assistant)).
 - **Decades of station history**: one action imports the station's archive (hourly since 1980, daily since the station started) into the long-term statistics.
 - **Switzerland at a glance**: one card shows the whole country — the forecast of 19 places for nine days, every official warning as a coloured area and the radar of the last hour, without a single extra entry.
 - **Eight dashboard cards**: the main card with hourly chart and nine-day strip, forecast, daily list, map, sky, radar, Switzerland and climate stripes — in three looks, in sizes from small to XL, with animated or still icons, all with a visual editor.
