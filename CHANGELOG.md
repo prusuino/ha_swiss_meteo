@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.20.2 — 2026-12-27
 
 - **Fixed: with the optional Open-Meteo values switched on, a timeout wrote the rounded coordinates of the place (about a kilometre) into the log.** aiohttp puts the whole address of a request into some of its messages; now only what went wrong is said. If you have posted a log of an earlier version, look for `latitude=` in it.
 
