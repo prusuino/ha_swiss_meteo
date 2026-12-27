@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.20.0 — 2026-12-27
 
 - **New: *Now* on the radar card.** One tap stops the loop at the latest measurement. A card you have stopped at another moment returns to the latest measurement by itself after five minutes.
 - **Fixed: the radar card jumped away from the moment you were looking at** when it read new frames, at most five minutes after you had moved the slider.
