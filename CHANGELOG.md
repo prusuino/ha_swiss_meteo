@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.20.1 — 2026-12-27
+
+- Fixed: the dashboard cards named the wrong version, 1.19.0 instead of 1.20.0, in the console of the browser. Nothing changes in how they work. The number is now checked with every change.
+
 ## 1.20.0 — 2026-12-27
 
 - **New: *Now* on the radar card.** One tap stops the loop at the latest measurement. A card you have stopped at another moment returns to the latest measurement by itself after five minutes.
