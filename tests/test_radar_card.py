@@ -1,6 +1,7 @@
 """The radar card in the browser: run with node, where there is one."""
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -107,3 +108,8 @@ def test_a_stopped_card_keeps_its_moment_and_returns_to_now() -> None:
         "40 stops",  # ... that has become the latest measurement
         "40 stops",  # left at another moment: opened again at now
     ]
+
+
+def test_the_card_names_the_version_of_the_integration() -> None:
+    manifest = json.loads((CARD.parent.parent / "manifest.json").read_text(encoding="utf-8"))
+    assert f'const CARD_VERSION = "{manifest["version"]}";' in CARD.read_text(encoding="utf-8")
