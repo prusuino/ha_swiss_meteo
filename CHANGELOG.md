@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: with the optional Open-Meteo values switched on, a timeout wrote the rounded coordinates of the place (about a kilometre) into the log.** aiohttp puts the whole address of a request into some of its messages; now only what went wrong is said. If you have posted a log of an earlier version, look for `latitude=` in it.
+
 ## 1.20.1 — 2026-12-27
 
 - Fixed: the dashboard cards named the wrong version, 1.19.0 instead of 1.20.0, in the console of the browser. Nothing changes in how they work. The number is now checked with every change.

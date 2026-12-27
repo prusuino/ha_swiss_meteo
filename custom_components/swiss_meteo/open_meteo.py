@@ -160,6 +160,17 @@ def request_params(lat: float, lon: float) -> dict[str, str]:
     }
 
 
+def describe_error(err: BaseException) -> str:
+    """What went wrong with a request, in a few words. Not str(err): aiohttp
+    writes the address of the request into some of its messages, and that
+    holds the place, which has no business in a log."""
+    if isinstance(err, aiohttp.ClientResponseError):
+        return f"HTTP {err.status} {err.message or ''}".rstrip()
+    if isinstance(err, TimeoutError):
+        return "timeout"
+    return str(err) or type(err).__name__
+
+
 async def async_fetch_open_meteo(session: aiohttp.ClientSession, lat: float, lon: float) -> OpenMeteoData:
     """Read the four-day hourly series for a place."""
     try:
@@ -175,7 +186,7 @@ async def async_fetch_open_meteo(session: aiohttp.ClientSession, lat: float, lon
             note(1, transferred(resp.headers, await resp.read()))
             payload = await resp.json(content_type=None)
     except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-        raise OpenMeteoError(str(err) or type(err).__name__) from err
+        raise OpenMeteoError(describe_error(err)) from err
     return parse_open_meteo(payload, dt_util.utcnow())
 
 

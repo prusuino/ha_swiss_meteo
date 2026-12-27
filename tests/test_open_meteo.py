@@ -214,7 +214,7 @@ async def test_fetch_asks_once_and_identifies_itself(hass: HomeAssistant, swiss_
     [
         (FakeSession(FakeResponse(status=429)), "answered 429"),
         (FakeSession(error=aiohttp.ClientConnectionError("no route")), "no route"),
-        (FakeSession(error=TimeoutError()), "TimeoutError"),
+        (FakeSession(error=TimeoutError()), "timeout"),
         (FakeSession(FakeResponse(error=ValueError("not JSON"))), "not JSON"),
         (FakeSession(FakeResponse(payload={"error": True, "reason": "bad request"})), "bad request"),
     ],
