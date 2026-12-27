@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New: *Now* on the radar card.** One tap stops the loop at the latest measurement. A card you have stopped at another moment returns to the latest measurement by itself after five minutes.
+- **Fixed: the radar card jumped away from the moment you were looking at** when it read new frames, at most five minutes after you had moved the slider.
+
 ## 1.19.0 — 2026-12-25
 
 - **New: ask your voice assistant about the weather.** "Will it rain this afternoon?", "What is the weather like in Lugano tomorrow?", "When can I hang the laundry out?" If your assistant uses a language model with access to Assist, it now has two tools with the MeteoSwiss data: the weather of a place, and the best window of some hours (driest, sunniest, calmest). Nothing to set up; it needs Home Assistant 2026.10 or newer. Home Assistant's built-in assistant without a language model does not use them.
