@@ -107,3 +107,19 @@ async def test_daily_files_alone(hass: HomeAssistant, setup_integration) -> None
     days = await weather.async_forecast_daily()
     assert len(days) == 8
     assert days[0]["native_temperature"] == 10.0
+
+
+async def test_diffuse_radiation_comes_with_the_extended_values(hass: HomeAssistant, setup_integration) -> None:
+    entry = await setup_everything(hass, setup_integration)
+    assert "diffuse_radiation" not in attributes(hass)
+    assert all("diffuse_radiation" not in hour for hour in await forecasts(hass, "hourly"))
+    data = entry.runtime_data.forecast.data
+    hours = data.hourly["gre000h0"]
+    # half the light is diffuse; the last hour has no value
+    data.hourly["ods000h0"] = [(ts, value / 2) for ts, value in hours[:-1]] + [(hours[-1][0], None)]
+    entry.runtime_data.forecast.async_update_listeners()
+    await hass.async_block_till_done()
+    assert attributes(hass)["diffuse_radiation"] == 75.0
+    told = await forecasts(hass, "hourly")
+    assert (told[0]["global_radiation"], told[0]["diffuse_radiation"]) == (150.0, 75.0)
+    assert "diffuse_radiation" not in told[-1]

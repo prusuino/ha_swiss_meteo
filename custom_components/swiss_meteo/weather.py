@@ -170,6 +170,7 @@ class SwissMeteoWeather(CoordinatorEntity[ForecastCoordinator], WeatherEntity):
             "symbol_meaning": meaning_for(symbol),
             "precipitation_probability": self._hourly_now("rp0003i0"),
             "global_radiation": self._hourly_now("gre000h0"),
+            "diffuse_radiation": self._hourly_now("ods000h0"),
             "zero_degree_level": self._hourly_now("zprfr0hs"),
             **self._cloud_layers_now(),
             # the point itself, for the map card (and Home Assistant's map)

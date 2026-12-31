@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **New: the diffuse part of the solar radiation, hour by hour.** Direct sun comes from one direction, diffuse light from the whole sky; a facade or a north-facing roof lives mostly off the second. With both values an automation can judge each side of the house on its own, for shading for example. Every hour of the hourly forecast carries `diffuse_radiation` (W/m²) next to `global_radiation`, and the weather entity shows the running hour as an attribute. Only with the **extended hourly values** switched on; nothing more is downloaded.
+
 ## 1.20.2 — 2026-12-27
 
 - **Fixed: with the optional Open-Meteo values switched on, a timeout wrote the rounded coordinates of the place (about a kilometre) into the log.** aiohttp puts the whole address of a request into some of its messages; now only what went wrong is said. If you have posted a log of an earlier version, look for `latitude=` in it.
