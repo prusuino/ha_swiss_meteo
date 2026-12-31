@@ -142,6 +142,9 @@ def hints_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 # Home Assistant stops and when the entry is unloaded; while running, at most
 # once in this many seconds, so that a power cut costs one ordinary read.
 FORECAST_STORAGE_VERSION = 1
+# The hours of a stored run are hour starts. Versions before 1.22.0 kept them as
+# MeteoSwiss stamps them, by the end of the hour, and did not say so: such a run is read anew.
+HOURS_STAND_FOR = "start"
 _FORECAST_SAVE_DELAY = 6 * 3600
 
 
@@ -227,6 +230,7 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         snap = self._snapshot
         return {
             "point": list(self.point),
+            "hours_stand_for": HOURS_STAND_FOR,
             "hourly_enabled": self.hourly_enabled,
             "extended_enabled": self.extended_enabled,
             "run": snap.run.timestamp() if snap.run else None,
@@ -250,6 +254,7 @@ class ForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
                 return
             if (
                 stored.get("point") != list(self.point)
+                or stored.get("hours_stand_for") != HOURS_STAND_FOR
                 or stored.get("hourly_enabled") is not self.hourly_enabled
                 or stored.get("extended_enabled") is not self.extended_enabled
             ):

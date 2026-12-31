@@ -1180,6 +1180,12 @@
       },
       "airing_humidity": {
         "name": "Feuchte nach dem Lüften"
+      },
+      "today_summary": {
+        "name": "Wetter heute in einem Satz"
+      },
+      "tomorrow_summary": {
+        "name": "Wetter morgen in einem Satz"
       }
     },
     "binary_sensor": {

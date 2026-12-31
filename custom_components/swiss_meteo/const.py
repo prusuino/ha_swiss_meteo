@@ -28,6 +28,7 @@ COLLECTION_POLLEN = "ch.meteoschweiz.ogd-pollen"
 
 FORECAST_META_POINTS_URL = f"{DATA_BASE}/{COLLECTION_FORECAST}/ogd-local-forecasting_meta_point.csv"
 STATIONS_META_URL = f"{DATA_BASE}/{COLLECTION_STATIONS}/ogd-smn_meta_stations.csv"
+STATIONS_NOW_URL = f"{DATA_BASE}/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv"  # the newest 10 minutes of every station
 PRECIP_STATIONS_META_URL = f"{DATA_BASE}/{COLLECTION_PRECIP}/ogd-smn-precip_meta_stations.csv"
 
 # --- Config entry keys -------------------------------------------------------
@@ -140,6 +141,13 @@ EXTENDED_PARAMS = (
     "zprfr0hs",  # zero-degree level
     "ods000h0",  # diffuse radiation
 )
+
+# Hourly values that are those of the moment they are stamped with; every
+# other one is a mean, a sum or a maximum over the time before its stamp.
+INSTANT_PARAMS = frozenset({"nprolohs", "npromths", "nprohihs", "zprfr0hs"})
+# How far the rows of an hourly file are moved when it is not the usual hour:
+# values over three hours are put on the middle one of the three.
+HOURS_BEFORE_STAMP = {"jww003i0": 2, "rp0003i0": 2}
 
 # Files whose rows are grouped by timestamp rather than by point (stable per
 # parameter, measured on the published files). Every other file is grouped

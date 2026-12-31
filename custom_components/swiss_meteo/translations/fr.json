@@ -1180,6 +1180,12 @@
       },
       "airing_humidity": {
         "name": "Humidité après aération"
+      },
+      "today_summary": {
+        "name": "Temps aujourd'hui en une phrase"
+      },
+      "tomorrow_summary": {
+        "name": "Temps demain en une phrase"
       }
     },
     "binary_sensor": {

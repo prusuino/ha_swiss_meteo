@@ -35,7 +35,7 @@ import struct
 import zlib
 from array import array
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, UTC
 from typing import Any
 
@@ -88,6 +88,7 @@ SEARCH_KM = 60  # how far the nearest rain is looked for
 WINDOW_KM = 80  # motion is estimated from the rain within this window
 MAX_SHIFT = 12  # px per 5 min (144 km/h), search limit for the motion
 ETA_MAX_MIN = 120
+NEXT_HOUR_MINUTES = 60  # how far the rain curve of the point reaches
 
 # rain-rate classes (mm/h, lower bounds) and their colours for the PNGs
 LEVELS = (0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0)
@@ -225,6 +226,7 @@ class RadarData:
     motion: tuple[float, float] | None  # (rows, cols) per minute of the field
     frames: int  # frames held for the loop
     fetched: datetime
+    next_hour: list[float] = field(default_factory=list)  # mm/h at the point in steps of five minutes from the frame on
 
     @property
     def approaching(self) -> bool:
@@ -299,9 +301,24 @@ def analyse(frames: list[Frame], now: datetime) -> RadarData:
         eta_min=eta,
         rain_pixels_window=len(cells),
         motion=motion,
+        next_hour=next_hour(f, motion),
         frames=len(frames),
         fetched=now,
     )
+
+
+def next_hour(crop: array[float], motion: tuple[float, float] | None) -> list[float]:
+    """The rain at the point in the hour after the frame, every five
+    minutes: what lies upwind now arrives as it is, the field is moved and
+    not changed. The largest of 3x3 cells, like the rain rate now. Without
+    a known motion the field stands still."""
+    vy, vx = motion or (0.0, 0.0)
+    m = CROP_RADIUS
+    out: list[float] = []
+    for minutes in range(0, NEXT_HOUR_MINUTES + 1, 5):
+        r, c = m - round(vy * minutes), m - round(vx * minutes)
+        out.append(round(max(_at(crop, r + dr, c + dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)), 1))
+    return out
 
 
 def _motion(prev: array[float], cur: array[float]) -> tuple[int, int] | None:

@@ -27,6 +27,8 @@ except ImportError:  # pragma: no cover - older Home Assistant
 from .issues import async_clear_entry_issues
 from .const import (
     CONF_OPEN_METEO,
+    CONF_POINT_LAT,
+    CONF_POINT_LON,
     CONF_POLLEN_STATION,
     CONF_PRECIP_STATION,
     CONF_RADAR,
@@ -52,6 +54,7 @@ from .open_meteo import OpenMeteoCoordinator
 from .pollen import PollenCoordinator
 from .meteoalarm import WarningsCoordinator
 from .national import national, warning_areas
+from .ogd import OgdError
 from .radar import RadarCoordinator
 
 type SwissMeteoConfigEntry = ConfigEntry[EntryData]
@@ -166,6 +169,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_radar_frames)
     websocket_api.async_register_command(hass, ws_map)
     websocket_api.async_register_command(hass, ws_climate)
+    websocket_api.async_register_command(hass, ws_sun)
     return True
 
 
@@ -233,6 +237,42 @@ async def ws_map(hass: HomeAssistant, connection: websocket_api.ActiveConnection
 
     data = national(hass)
     result = await (data.async_forecast(account) if msg["layer"] == "weather" else data.async_radar(account))
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/sun",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Optional("day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=7)),
+    }
+)
+@websocket_api.async_response
+async def ws_sun(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The nearest sunny places seen from the forecast point of an entry:
+    measured now, or expected `day` days from today."""
+    ent = er.async_get(hass).async_get(msg["entity_id"])
+    entry = hass.config_entries.async_get_entry(ent.config_entry_id) if ent and ent.config_entry_id else None
+    data: EntryData | None = getattr(entry, "runtime_data", None) if entry and entry.domain == DOMAIN else None
+    if entry is None or data is None:
+        connection.send_error(msg["id"], "not_found", "Not an entity of Swiss Meteo")
+        return
+    forecast = data.forecast
+
+    def account(requests: int, nbytes: int) -> None:
+        if forecast.data is not None:
+            forecast._account(forecast.data, requests, nbytes)
+
+    lat, lon = float(entry.data[CONF_POINT_LAT]), float(entry.data[CONF_POINT_LON])
+    country = national(hass)
+    try:
+        if "day" in msg:
+            result = await country.async_sun_day(lat, lon, msg["day"], account)
+        else:
+            result = await country.async_sun_now(lat, lon, account)
+    except OgdError as err:
+        connection.send_error(msg["id"], "unavailable", str(err))
+        return
     connection.send_result(msg["id"], result)
 
 

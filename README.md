@@ -12,7 +12,7 @@
 
 ![Swiss Meteo](readme_header.png)
 
-**The most extensive MeteoSwiss integration for Home Assistant.** The official weather for your place: forecast, measurements, warnings, radar and pollen from open data, with eight cards and the automation building blocks to use them.
+**The most extensive MeteoSwiss integration for Home Assistant.** The official weather for your place: forecast, measurements, warnings, radar and pollen from open data, with a finished weather page, ten cards and the automation building blocks to use them.
 
 | | What you get |
 |---|---|
@@ -28,7 +28,7 @@
 | **Everyday answers** | rain expected, frost tonight, snow expected, slippery ground, laundry weather, frozen windscreen, watering, heating degree days, solar radiation today and tomorrow |
 | **Airing** | whether the air outside is drier or cooler than the air of your rooms, in grams of water per cubic metre |
 | **Your own place** | name an outdoor sensor, and the forecast is corrected for your garden |
-| **Dashboard** | eight cards with animated icons and a visual editor, among them all of Switzerland on one card |
+| **Dashboard** | a finished weather page, and ten cards with animated icons and a visual editor, among them all of Switzerland on one card |
 | **Automations** | 15 triggers, 10 conditions and 8 blueprints, no templates needed |
 | **Nothing hidden** | open data only, no API key; about 10 MB a day for the hourly forecast, shown by a traffic sensor |
 | **Set up in a minute** | from your Home Assistant location; English, German, French and Italian |
@@ -72,7 +72,10 @@
 - **Ask your voice assistant**: with a language model behind it, it answers weather questions for your own places by the hour and for any other place in Switzerland by the day ([how it works](https://github.com/prusuino/ha_swiss_meteo#voice-assistant)).
 - **Decades of station history**: one action imports the station's archive (hourly since 1980, daily since the station started) into the long-term statistics.
 - **Switzerland at a glance**: one card shows the whole country — the forecast of 19 places for nine days, every official warning as a coloured area and the radar of the last hour, without a single extra entry.
-- **Eight dashboard cards**: the main card with hourly chart and nine-day strip, forecast, daily list, map, sky, radar, Switzerland and climate stripes — in three looks, in sizes from small to XL, with animated or still icons, all with a visual editor.
+- **A weather page that builds itself**: create a dashboard, pick *Swiss Meteo*, and every place you set up has its page, on the phone as on the wall tablet.
+- **The day in one sentence**: "Until 11:00 fog or low stratus, then sunny, rain from 17:00." As a sensor, for the morning notification, in four languages.
+- **Where is the sun?** The nearest places and mountains with sun, now or on a day to come.
+- **Ten dashboard cards**: the main card with hourly chart and nine-day strip, forecast, daily list, map, sky, radar, rain in the next hour, where the sun is, Switzerland and climate stripes — in three looks, in sizes from small to XL, with animated or still icons, all with a visual editor.
 - **Set up in a minute**: from your Home Assistant location or by typing a place or postal code — summits, passes and resorts are found by name too; German, English, French and Italian; diagnostics download with your location redacted.
 
 ## Screenshots
@@ -149,6 +152,7 @@ The integration also remembers where the rows of your point stood, so the next m
 | `sensor.swiss_meteo_<id>_zero_degree_level` | The zero-degree level of the running hour, in metres above sea level. Only with the **extended hourly values** switched on; disabled by default. |
 | `sensor.swiss_meteo_<id>_zero_degree_level_min_48h` | The lowest zero-degree level of the next 48 hours, with the hour it is reached as the attribute `at`. Only with the **extended hourly values** switched on; disabled by default. |
 | `sensor.swiss_meteo_<id>_cloud_cover` / `_cloud_cover_low` / `_cloud_cover_mid` / `_cloud_cover_high` | The share of sky covered in the running hour, in percent: in total, and by the low, the medium and the high clouds. The layers also stand in every hour of the hourly forecast (`cloud_coverage_low`, `_mid`, `_high`) and as attributes of the weather entity. Only with the **extended hourly values** switched on; disabled by default. |
+| `sensor.swiss_meteo_<id>_today_summary`, `…_tomorrow_summary` | The day in one sentence, from 06:00 to 22:00 (today: what is left of it), in the language of Home Assistant. Attributes: `parts` (from, to, weather, precipitation) and `weather`, the kind that lasts longest |
 
 ### Yes or no: what the forecast means for the day
 
@@ -548,7 +552,7 @@ data:
 
 ## Dashboard cards
 
-The integration ships eight Lovelace cards in one file, each with a visual editor. The main one is **Swiss Meteo** (`custom:swiss-meteo-card`): the current conditions with a large animated icon and the station values, an hourly chart — temperature line with its uncertainty band, precipitation bars with their 10–90 % range (the chance of rain sets their opacity), the symbols along the top, day boundaries — and the nine-day strip with high, low, precipitation, chance and range. The icons are [Meteocons](https://meteocons.com) by Bas Milius (MIT), bundled with the integration; the MeteoSwiss pictures themselves are proprietary and not used.
+The integration ships ten Lovelace cards in one file, each with a visual editor. The main one is **Swiss Meteo** (`custom:swiss-meteo-card`): the current conditions with a large animated icon and the station values, an hourly chart — temperature line with its uncertainty band, precipitation bars with their 10–90 % range (the chance of rain sets their opacity), the symbols along the top, day boundaries — and the nine-day strip with high, low, precipitation, chance and range. The icons are [Meteocons](https://meteocons.com) by Bas Milius (MIT), bundled with the integration; the MeteoSwiss pictures themselves are proprietary and not used.
 
 The card file is served by the integration, but registering it as a Lovelace resource is left to you — the resource list is part of your dashboard configuration. It is a one-time step:
 
@@ -577,6 +581,19 @@ animated: true
 ```
 
 With a pollen station configured, the current values carry a **pollen chip**: the day's load class and the species behind it; a click opens the pollen-level sensor. `pollen_entity` names another pollen-level sensor, `show_pollen: false` drops the chip. With official warnings on, the main, forecast and sky cards show a **warning banner** per warning in force or announced (yellow, orange or red; a click opens the warning sensor); `show_warnings: false` drops it. The main card uses the dark blue Swiss Meteo palette by default (`theme: meteo`); every card takes `theme: ha` to follow your Home Assistant theme instead of the Swiss Meteo palette, `theme: glass` for the deep-blue glass look (glowing borders, values and days as tiles, blue temperature line), and `animated: false` for still icons. Seven more cards come with the same file; the daily list and the map follow the look of the MeteoSwiss website:
+
+### The weather page
+
+A whole dashboard, put together from the cards below. With the card file registered as above: **Settings → Dashboards → Add dashboard**, pick **Swiss Meteo**. It has a tab per place and shows what is set up there (radar and climate only where they exist). Nothing has to be kept up: a new place appears by itself.
+
+For another look, open the dashboard's raw configuration:
+
+```yaml
+strategy:
+  type: custom:swiss-meteo
+  theme: glass        # meteo (default), glass or ha
+  max_columns: 2      # default 3
+```
 
 ### Swiss Meteo – forecast
 
@@ -689,6 +706,28 @@ theme: meteo                        # or ha, glass
 ```
 
 What it reads, and only while a card is open: the three daily forecast files of the whole country (about 0.65 MB together, at most every three hours), the radar frames of the last hour when the radar layer is shown (13 frames of 30 to 160 KB, then one every five minutes; on a day when MeteoSwiss names them differently also the catalogue entry of about 160 KB), and nothing extra for the warnings — the feed is read for your own place anyway. All of it counts in the traffic sensor of your first entry. The relief tiles are loaded by your browser directly from swisstopo and do not pass through Home Assistant.
+
+### Swiss Meteo – next hour
+
+`custom:swiss-meteo-rain-card`: rain in the coming hour at your place in steps of five minutes, with a sentence above it: when it begins, how long it lasts. It needs the radar. The rain field is moved on along its measured motion; showers that form or fade within the hour are not foreseen, so it is an estimate, and the card says so.
+
+```yaml
+type: custom:swiss-meteo-rain-card
+entity: weather.swiss_meteo_ab12    # or the "Radar rain in" sensor of a person
+```
+
+### Swiss Meteo – where is the sun
+
+`custom:swiss-meteo-sun-card`: the eight nearest places and mountains with sun, on a map and as a list with height, distance and temperature. *Now* is measured: a place counts when its station had at least seven minutes of sunshine in the last ten. The days come from the weather symbol of the day (sunny, mostly sunny or high clouds) of all 5800 forecast points.
+
+```yaml
+type: custom:swiss-meteo-sun-card
+entity: weather.swiss_meteo_ab12
+days: 5                             # tabs besides "Now", 1 to 8
+show_map: true
+```
+
+Read only while the card is open: the newest values of all stations (16 KB, at most every five minutes) and the daily files of the country (about 1.6 MB, at most every three hours).
 
 ### Swiss Meteo – climate
 

@@ -34,7 +34,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import DOMAIN
-from .coordinator import ForecastCoordinator, ForecastSnapshot, Series
+from .coordinator import HOURS_STAND_FOR, ForecastCoordinator, ForecastSnapshot, Series
 from .forecast import hour_floor, value_at
 from .symbols import condition_for
 
@@ -196,6 +196,7 @@ class LocalCoordinator(DataUpdateCoordinator[LocalData]):
         return {
             "reference": self.entity_id,
             "point": list(self.forecast.point),
+            "hours_stand_for": HOURS_STAND_FOR,
             "since": learned.since.timestamp() if learned.since else None,
             "compared": learned.compared,
             "overall": [learned.overall.n, learned.overall.mean],
@@ -214,6 +215,9 @@ class LocalCoordinator(DataUpdateCoordinator[LocalData]):
             if not isinstance(stored, dict):
                 return
             if stored.get("reference") != self.entity_id or stored.get("point") != list(self.forecast.point):
+                return
+            if stored.get("hours_stand_for") != HOURS_STAND_FOR:
+                # learned before 1.22.0, when each hour was compared with the forecast of the hour before it
                 return
             since = stored.get("since")
             learned = Learned(

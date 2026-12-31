@@ -43,9 +43,12 @@ from .const import (
     COLLECTION_FORECAST,
     COLLECTION_PRECIP,
     COLLECTION_STATIONS,
+    DAILY_PARAMS,
     DATA_BASE,
     DATE_MAJOR_PARAMS,
     FORECAST_META_POINTS_URL,
+    HOURS_BEFORE_STAMP,
+    INSTANT_PARAMS,
     PRECIP_COLUMN,
     PRECIP_STATIONS_META_URL,
     STAC_BASE,
@@ -933,6 +936,20 @@ class ForecastData:
     late: list[str] = field(default_factory=list)
 
 
+def by_hour_start(param: str, rows: list[tuple[datetime, float | None]]) -> list[tuple[datetime, float | None]]:
+    """The rows of an hourly file under the hour they speak for.
+
+    MeteoSwiss stamps a mean or a sum with the end of its hour: the rain
+    between 16:00 and 17:00 stands under 17:00 ("the reference timestamp
+    always defines the end of the aggregation interval", documentation of the
+    local forecast). Home Assistant, the cards and everything here read a time
+    as the start of the hour, so the rows are moved by an hour. The values over
+    three hours (symbol, chance of rain) are moved by two: the hour then stands
+    in the middle of the three. Values of a moment and of a day stay."""
+    shift = HOURS_BEFORE_STAMP.get(param, 0 if param in DAILY_PARAMS or param in INSTANT_PARAMS else 1)
+    return [(ts - timedelta(hours=shift), value) for ts, value in rows] if shift else rows
+
+
 async def async_fetch_forecast(
     session: aiohttp.ClientSession,
     run: datetime,
@@ -953,7 +970,8 @@ async def async_fetch_forecast(
     async def one(param: str) -> None:
         try:
             async with limit:
-                data.series[param] = await async_read_point(session, forecast_file_url(run, param), point, param, data.stats, hints)
+                rows = await async_read_point(session, forecast_file_url(run, param), point, param, data.stats, hints)
+                data.series[param] = by_hour_start(param, rows)
         except OgdError as err:
             _LOGGER.debug("Forecast %s for %s not read: %s", param, point, err)
             data.missing.append(param)

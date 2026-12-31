@@ -288,6 +288,12 @@
       },
       "airing_humidity": {
         "default": "mdi:water-percent"
+      },
+      "today_summary": {
+        "default": "mdi:text-box-outline"
+      },
+      "tomorrow_summary": {
+        "default": "mdi:text-box-outline"
       }
     },
     "binary_sensor": {

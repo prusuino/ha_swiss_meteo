@@ -13,7 +13,10 @@
  * (Switzerland with a pill per configured place). The outline and the lakes
  * of the map are from Natural Earth (public domain). swiss-meteo-switzerland-card
  * shows the whole country on the swisstopo relief: forecast, warnings, radar;
- * swiss-meteo-climate-card the station's climate stripes and the running month.
+ * swiss-meteo-climate-card the station's climate stripes and the running month;
+ * swiss-meteo-rain-card the next hour from the radar; swiss-meteo-sun-card the
+ * nearest places with sun. The dashboard strategy "swiss-meteo" at the end puts
+ * them together to a page.
  *
  * Icons: Meteocons by Bas Milius (MIT), bundled under /swiss_meteo_files/icons/.
  * Served by the integration at /swiss_meteo_files/swiss-meteo-card.js.
@@ -72,6 +75,7 @@ const LABELS = {
 };
 
 const EDITOR_LABELS = {
+  show_summary: { de: "Heute und morgen in einem Satz", en: "Today and tomorrow in a sentence", fr: "Aujourd'hui et demain en une phrase", it: "Oggi e domani in una frase" },
   entity: { de: "Wetter-Entität", en: "Weather entity", fr: "Entité météo", it: "Entità meteo" },
   title: { de: "Titel (optional)", en: "Title (optional)", fr: "Titre (facultatif)", it: "Titolo (facoltativo)" },
   hours: { de: "Stunden im Verlauf", en: "Hours in the chart", fr: "Heures dans le graphique", it: "Ore nel grafico" },
@@ -140,6 +144,29 @@ function fmt(value, digits = 0) {
   if (value == null || Number.isNaN(Number(value))) return "–";
   return Number(value).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
+// Another entity of the same place: by the usual name, else (renamed ones)
+// by the device and what the entity is.
+function siblingEntity(hass, entity, key) {
+  const m = /^weather\.(.+)$/.exec(entity || "");
+  if (!m) return null;
+  const id = `sensor.${m[1]}_${key}`;
+  if (hass.states[id]) return id;
+  const own = hass.entities && hass.entities[entity];
+  if (!own || !own.device_id) return null;
+  const hit = Object.values(hass.entities).find((e) => e.device_id === own.device_id && e.platform === "swiss_meteo" && e.translation_key === key && hass.states[e.entity_id]);
+  return hit ? hit.entity_id : null;
+}
+// The look the small cards share.
+const SMALL_CARD_CSS = `
+      :host { display: block; }
+      ha-card { display: block; overflow: hidden; background: #1c2733; color: #fff; padding: 12px 14px 10px;
+        --sm-dim: #c3ccd6; --sm-panel: #2b3a4b; --sm-on: #4a5f75; --sm-rain: #5fb0f0; --sm-sun: #ffc83d; --sm-lake: #3d6fa5; --sm-edge: #1c2733; --sm-me: #ffffff; }
+      ha-card.gl { background: linear-gradient(160deg, #16305e, #0a1630); --sm-dim: #b9c8e4; --sm-panel: rgba(30,60,115,0.55); --sm-on: rgba(90,169,255,0.35); --sm-rain: #7dc4ff; --sm-edge: #0c1b38; }
+      ha-card.ha { background: var(--ha-card-background, var(--card-background-color)); color: var(--primary-text-color);
+        --sm-dim: var(--secondary-text-color); --sm-panel: var(--secondary-background-color, rgba(128,128,128,0.12)); --sm-on: rgba(128,128,128,0.35); --sm-rain: var(--swiss-meteo-rain, #4a90d9); --sm-sun: #eda100; --sm-lake: #7fb0dd; --sm-edge: var(--card-background-color, #fff); --sm-me: var(--primary-text-color); }
+      .title { font-size: 1.15em; font-weight: 600; margin-bottom: 8px; }
+      .foot { margin-top: 8px; font-size: 0.8em; color: var(--sm-dim); }
+`;
 // The entry's pollen-level sensor: configured, or derived from the weather
 // entity id (weather.swiss_meteo_<id> -> sensor.swiss_meteo_<id>_pollen_level).
 function pollenEntity(hass, config) {
@@ -285,11 +312,12 @@ class SwissMeteoCard extends HTMLElement {
     const state = hass.states[this._config.entity];
     const pollen = this._config.show_pollen ? hass.states[pollenEntity(hass, this._config) || ""] : null;
     const warn = this._config.show_warnings !== false ? hass.states[warningEntity(hass, this._config) || ""] : null;
+    const summaries = this._config.show_summary ? ["today_summary", "tomorrow_summary"].map((key) => (hass.states[siblingEntity(hass, this._config.entity, key) || ""] || {}).last_updated || "").join("|") : "";
     const radarSt = this._config.show_radar !== false ? hass.states[radarEntity(hass, this._config, "rain_eta") || ""] : null;
     const radarRate = this._config.show_radar !== false ? hass.states[radarEntity(hass, this._config, "rain_rate") || ""] : null;
     const stamp = (state ? state.last_updated + "|" + JSON.stringify(state.attributes).length : "none") + (pollen ? "|" + pollen.last_updated : "") + (warn ? "|" + warn.last_updated : "") + (radarSt ? "|" + radarSt.last_updated : "") + (radarRate ? "|" + radarRate.last_updated : "");
-    if (stamp !== this._lastState) {
-      this._lastState = stamp;
+    if (stamp + summaries !== this._lastState) {
+      this._lastState = stamp + summaries;
       this._render();
     }
   }
@@ -351,6 +379,7 @@ class SwissMeteoCard extends HTMLElement {
     const parts = [this._style(), `<ha-card class="${cls}">`];
     parts.push(`<div class="head"><div class="title">${esc(title)}</div></div>`);
     parts.push(warningRows(hass, this._config));
+    if (this._config.show_summary) parts.push(this._renderSummary());
     if (this._config.show_current) parts.push(this._renderCurrent(state));
     if (this._config.show_hourly && this._hourly && this._hourly.length) parts.push(this._renderHourly());
     if (this._config.show_daily && this._daily && this._daily.length) parts.push(this._renderDaily());
@@ -366,6 +395,16 @@ class SwissMeteoCard extends HTMLElement {
     const ev = new Event("hass-more-info", { bubbles: true, composed: true });
     ev.detail = { entityId };
     this.dispatchEvent(ev);
+  }
+
+  _renderSummary() {
+    const hass = this._hass;
+    const rows = [["today", "today_summary"], ["tomorrow", "tomorrow_summary"]].map(([day, key]) => {
+      const st = hass.states[siblingEntity(hass, this._config.entity, key) || ""];
+      if (!st || st.state === "unknown" || st.state === "unavailable") return "";
+      return `<div class="sum"><b>${esc(L(hass, day))}</b> ${esc(st.state)}</div>`;
+    }).join("");
+    return rows ? `<div class="sums">${rows}</div>` : "";
   }
 
   _renderCurrent(state) {
@@ -534,6 +573,9 @@ class SwissMeteoCard extends HTMLElement {
       .title { font-size: 1.15em; font-weight: 500; }
       ha-card.meteo .title { font-size: 1.6em; font-weight: 700; line-height: 1.15; }
       .empty { opacity: 0.7; padding: 16px 0; }
+      .sums { margin: 8px 0 4px; display: grid; gap: 4px; line-height: 1.35; font-size: calc(1.05em * var(--fs)); }
+      .sum + .sum { color: var(--sm-dim); }
+      .sum b { font-weight: 600; margin-right: 4px; }
       ha-card { display: block; container-type: inline-size; --ico-big: 148px; --fs: 1; }
       ha-card.small { --ico-big: 112px; --fs: 0.86; }
       ha-card.small.meteo { padding: 10px 12px 6px; }
@@ -658,6 +700,7 @@ class SwissMeteoCardEditor extends HTMLElement {
       { name: "title", selector: { text: {} } },
       { name: "hours", selector: { select: { mode: "dropdown", options: ["12", "24", "36", "48", "72"].map((v) => ({ value: Number(v), label: v })) } } },
       { name: "days", selector: { number: { min: 1, max: 9, mode: "box" } } },
+      { name: "show_summary", selector: { boolean: {} } },
       { name: "show_current", selector: { boolean: {} } },
       { name: "show_hourly", selector: { boolean: {} } },
       { name: "show_daily", selector: { boolean: {} } },
@@ -693,6 +736,7 @@ const LIST_LABELS = {
   source: { de: "Quelle: MeteoSchweiz", en: "Source: MeteoSwiss", fr: "Source : MétéoSuisse", it: "Fonte: MeteoSvizzera" },
 };
 const LIST_EDITOR_LABELS = {
+  show_map: { de: "Karte der Schweiz", en: "Map of Switzerland", fr: "Carte de la Suisse", it: "Mappa della Svizzera" },
   entity: EDITOR_LABELS.entity,
   entities: { de: "Wetter-Entitäten (leer = alle Swiss Meteo)", en: "Weather entities (empty = all Swiss Meteo)", fr: "Entités météo (vide = toutes Swiss Meteo)", it: "Entità meteo (vuoto = tutte Swiss Meteo)" },
   title: EDITOR_LABELS.title,
@@ -3095,5 +3139,427 @@ window.customCards.push({
   description: "Climate stripes of your station since it started, and the running month against its normal.",
   preview: false,
 });
+
+/* ------------------------------------------------------------------------
+ * Rain card — the coming hour at the place in steps of five minutes, from
+ * the radar: when it begins, how strong it gets, when it ends. The field is
+ * moved on as it lies, so it is an estimate and says so.
+ * ---------------------------------------------------------------------- */
+
+const RN_TEXT = {
+  title: { de: "Regen in der nächsten Stunde", en: "Rain in the next hour", fr: "Pluie dans l'heure à venir", it: "Pioggia nella prossima ora" },
+  dry: { de: "Die nächste Stunde bleibt trocken", en: "Dry for the next hour", fr: "Sec pendant l'heure à venir", it: "Asciutto per la prossima ora" },
+  begins: { de: "Regen in etwa {n} min", en: "Rain in about {n} min", fr: "Pluie dans environ {n} min", it: "Pioggia tra circa {n} min" },
+  begins_ends: { de: "Regen in etwa {n} min, bis gegen {t}", en: "Rain in about {n} min, until about {t}", fr: "Pluie dans environ {n} min, jusque vers {t}", it: "Pioggia tra circa {n} min, fin verso le {t}" },
+  ends: { de: "Es regnet noch etwa {n} min", en: "Raining for about {n} more min", fr: "Il pleut encore environ {n} min", it: "Piove ancora per circa {n} min" },
+  stays: { de: "Es regnet die ganze nächste Stunde", en: "Raining for the whole next hour", fr: "Il pleut pendant toute l'heure à venir", it: "Piove per tutta la prossima ora" },
+  light: { de: "leicht", en: "light", fr: "faible", it: "debole" },
+  moderate: { de: "mässig", en: "moderate", fr: "modérée", it: "moderata" },
+  heavy: { de: "stark", en: "heavy", fr: "forte", it: "forte" },
+  now: { de: "jetzt", en: "now", fr: "maintenant", it: "ora" },
+  source: { de: "Schätzung aus dem Radar von MeteoSchweiz, Bild von {t}", en: "Estimate from the MeteoSwiss radar, image of {t}", fr: "Estimation d'après le radar de MétéoSuisse, image de {t}", it: "Stima dal radar di MeteoSvizzera, immagine delle {t}" },
+  none: { de: "Kein aktuelles Radarbild", en: "No recent radar image", fr: "Pas d'image radar récente", it: "Nessuna immagine radar recente" },
+  off: { de: "Das Radar ist für diesen Ort ausgeschaltet (Einstellungen der Integration)", en: "The radar is switched off for this place (options of the integration)", fr: "Le radar est désactivé pour ce lieu (options de l'intégration)", it: "Il radar è disattivato per questo luogo (opzioni dell'integrazione)" },
+};
+const rnText = (hass, key) => RN_TEXT[key][lang(hass)] || RN_TEXT[key].en;
+const RN_WET = 0.1; // mm/h
+const RN_BANDS = [["light", 0.1, 2], ["moderate", 2, 10], ["heavy", 10, 50]]; // each takes a third of the height
+/** The height of a rate between 0 and 1: every band a third, even steps by ratio within it. */
+function rnHeight(rate) {
+  if (!(rate >= RN_WET)) return 0;
+  const i = rate < 2 ? 0 : rate < 10 ? 1 : 2;
+  const [, lo, hi] = RN_BANDS[i];
+  return Math.min(1, (i + 0.12 + 0.88 * (Math.log(Math.min(rate, hi) / lo) / Math.log(hi / lo))) / 3);
+}
+/** What the curve says, seen from `now`: a text key, minutes and a time. */
+function rnReading(steps, now) {
+  const ahead = steps.filter((s) => s.t > now - 150000); // a step stands for the five minutes around it
+  const first = ahead.findIndex((s) => s.rate >= RN_WET);
+  if (!ahead.length) return { key: "none", ahead };
+  if (first < 0) return { key: "dry", ahead };
+  const end = ahead.slice(first).find((s) => s.rate < RN_WET);
+  const minutes = (t) => Math.max(5, Math.round((t - now) / 300000) * 5);
+  if (first === 0) return end ? { key: "ends", n: minutes(end.t), ahead } : { key: "stays", ahead };
+  return { key: end ? "begins_ends" : "begins", n: minutes(ahead[first].t), until: end ? end.t : null, ahead };
+}
+
+class SwissMeteoRainCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+  setConfig(config) {
+    if (!config || !config.entity) throw new Error("entity is required");
+    this._config = { theme: "meteo", ...config };
+    this._stamp = null;
+    if (this._hass) this.hass = this._hass;
+  }
+  static getConfigElement() {
+    return document.createElement("swiss-meteo-rain-card-editor");
+  }
+  static getStubConfig(hass, entities) {
+    return { entity: stubEntity(hass, entities) };
+  }
+  getCardSize() {
+    return 3;
+  }
+  set hass(hass) {
+    this._hass = hass;
+    const st = this._sensor();
+    const stamp = `${st ? st.last_updated + st.state : ""}|${Math.floor(Date.now() / 60000)}|${lang(hass)}`;
+    if (stamp === this._stamp) return;
+    this._stamp = stamp;
+    this._render();
+  }
+  connectedCallback() {
+    this._timer = setInterval(() => this._hass && (this.hass = this._hass), 30000);
+  }
+  disconnectedCallback() {
+    clearInterval(this._timer);
+  }
+  _sensor() {
+    const own = /^sensor\./.test(this._config.entity) ? this._config.entity : siblingEntity(this._hass, this._config.entity, "radar_rain_eta");
+    return own ? this._hass.states[own] : null;
+  }
+  _render() {
+    const hass = this._hass;
+    const l = lang(hass);
+    const st = this._sensor();
+    const time = (t) => new Date(t).toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit" });
+    const steps = ((st && st.attributes.next_hour) || []).map((s) => ({ t: Date.parse(s.time), rate: Number(s.rate) || 0 }));
+    const now = Date.now();
+    const said = !st ? { key: "off", ahead: [] } : rnReading(steps, now);
+    const text = rnText(hass, said.key).replace("{n}", said.n).replace("{t}", said.until ? time(said.until) : "");
+    let chart = "";
+    if (said.ahead.some((s) => s.rate >= RN_WET)) {
+      const W = 600, H = 150, L0 = 74, B = 24, n = said.ahead.length;
+      const w = (W - L0) / n, plot = H - B;
+      const lines = [0, 1, 2].map((i) => {
+        const y = plot - ((i + 1) / 3) * plot;
+        return `<line class="grid" x1="${L0}" x2="${W}" y1="${y + 0.5}" y2="${y + 0.5}" /><text class="band" x="0" y="${y + plot / 6 + 5}">${esc(rnText(hass, RN_BANDS[i][0]))}</text>`;
+      });
+      const bars = said.ahead.map((s, i) => {
+        const h = rnHeight(s.rate) * plot;
+        const x = L0 + i * w;
+        const label = i % 3 === 0 ? `<text class="x" x="${x + w / 2}" y="${H - 5}">${esc(i === 0 ? rnText(hass, "now") : time(s.t))}</text>` : "";
+        const bar = h ? `<path class="bar" d="M${x + 1.5},${plot} V${plot - Math.max(0, h - 4)} q0,-4 4,-4 H${x + w - 5.5} q4,0 4,4 V${plot} Z" />` : "";
+        return `<g><title>${esc(time(s.t))}: ${fmt(s.rate, 1)} mm/h</title><rect x="${x}" y="0" width="${w}" height="${plot}" fill="transparent" />${bar}</g>${label}`;
+      });
+      chart = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(text)}">${lines.join("")}<line class="base" x1="${L0}" x2="${W}" y1="${plot}" y2="${plot}" />${bars.join("")}</svg>`;
+    }
+    const cls = this._config.theme === "ha" ? "ha" : this._config.theme === "glass" ? "gl" : "meteo";
+    const icon = said.key === "dry" ? "umbrella" : said.key === "none" || said.key === "off" ? "not-available" : "raindrops";
+    const at = st && st.attributes.radar_time ? time(Date.parse(st.attributes.radar_time)) : "";
+    this.shadowRoot.innerHTML = `<style>${SMALL_CARD_CSS}
+      .say { display: flex; align-items: center; gap: 8px; font-size: 1.15em; font-weight: 500; line-height: 1.25; }
+      .say img { width: 46px; height: 46px; flex: none; margin: -4px 0 -4px -6px; }
+      svg { display: block; width: 100%; height: auto; margin-top: 10px; }
+      .bar { fill: var(--sm-rain); } .grid { stroke: var(--sm-dim); opacity: 0.25; } .base { stroke: var(--sm-dim); opacity: 0.6; }
+      text { fill: var(--sm-dim); font-size: 15px; } .x { text-anchor: middle; }
+    </style><ha-card class="${cls}"><div class="title">${esc(this._config.title || rnText(hass, "title"))}</div>
+      <div class="say"><img src="${iconUrl(icon, false)}" alt="" /><span>${esc(text)}</span></div>${chart}
+      ${at ? `<div class="foot">${esc(rnText(hass, "source").replace("{t}", at))}</div>` : ""}</ha-card>`;
+  }
+}
+customElements.define("swiss-meteo-rain-card", SwissMeteoRainCard);
+
+const SMALL_THEME = { name: "theme", selector: { select: { mode: "dropdown", options: [{ value: "meteo", label: "Swiss Meteo" }, { value: "ha", label: "Home Assistant" }, { value: "glass", label: "Glass" }] } } };
+class SwissMeteoRainCardEditor extends SwissMeteoBaseEditor {}
+SwissMeteoRainCardEditor.defaults = { theme: "meteo" };
+SwissMeteoRainCardEditor.schema = [
+  // the place, or the "radar rain in" sensor of a person
+  { name: "entity", required: true, selector: { entity: { filter: [{ domain: "weather" }, { domain: "sensor", integration: "swiss_meteo", device_class: "duration" }] } } },
+  { name: "title", selector: { text: {} } },
+  SMALL_THEME,
+];
+customElements.define("swiss-meteo-rain-card-editor", SwissMeteoRainCardEditor);
+window.customCards.push({
+  type: "swiss-meteo-rain-card",
+  name: "Swiss Meteo – next hour",
+  description: "Rain in the next hour at your place: when it begins, how strong it gets and when it ends.",
+  preview: true,
+});
+
+/* ------------------------------------------------------------------------
+ * Sun card — where the sun shines: the nearest places and mountains with
+ * sun, now (measured by the stations) or on one of the coming days (from
+ * the daily symbol of every forecast point), on a small map and as a list.
+ * ---------------------------------------------------------------------- */
+
+const SU_TEXT = {
+  title: { de: "Wo scheint die Sonne?", en: "Where is the sun?", fr: "Où est le soleil ?", it: "Dov'è il sole?" },
+  now: { de: "Jetzt", en: "Now", fr: "Maintenant", it: "Ora" },
+  loading: { de: "Wird gelesen …", en: "Reading …", fr: "Lecture …", it: "Lettura …" },
+  failed: { de: "Die Daten sind gerade nicht lesbar", en: "The data cannot be read at the moment", fr: "Données illisibles pour le moment", it: "Dati non leggibili al momento" },
+  night: { de: "Es ist Nacht. Tippe auf einen Tag.", en: "It is night. Pick a day.", fr: "Il fait nuit. Choisissez un jour.", it: "È notte. Scegli un giorno." },
+  nowhere_now: { de: "Im Moment scheint an keiner Messstation die Sonne.", en: "No station measures sunshine at the moment.", fr: "Aucune station ne mesure de soleil pour le moment.", it: "Nessuna stazione misura sole al momento." },
+  nowhere_day: { de: "An diesem Tag ist nirgends ein sonniger Tag vorhergesagt.", en: "No place has a sunny day in the forecast.", fr: "Aucun lieu n'a une journée ensoleillée dans la prévision.", it: "Nessun luogo ha una giornata di sole nella previsione." },
+  here_now: { de: "Auch bei dir scheint die Sonne ({p}).", en: "The sun shines at your place as well ({p}).", fr: "Le soleil brille aussi chez vous ({p}).", it: "Il sole splende anche da te ({p})." },
+  here_day: { de: "Auch bei dir wird es sonnig.", en: "It will be sunny at your place as well.", fr: "Il fera aussi beau chez vous.", it: "Sarà soleggiato anche da te." },
+  nearest: { de: "Am nächsten: {p}, {km} km {dir}", en: "Nearest: {p}, {km} km {dir}", fr: "Le plus proche : {p}, {km} km {dir}", it: "Il più vicino: {p}, {km} km {dir}" },
+  you: { de: "dein Ort", en: "your place", fr: "votre lieu", it: "il tuo luogo" },
+  sunny: { de: "sonnig", en: "sunny", fr: "ensoleillé", it: "soleggiato" },
+  not_sunny: { de: "keine Sonne", en: "no sun", fr: "pas de soleil", it: "niente sole" },
+  src_now: { de: "Gemessen von MeteoSchweiz, {t}", en: "Measured by MeteoSwiss, {t}", fr: "Mesuré par MétéoSuisse, {t}", it: "Misurato da MeteoSvizzera, {t}" },
+  src_day: { de: "Lokalprognose von MeteoSchweiz, Tageswetter", en: "MeteoSwiss local forecast, weather of the day", fr: "Prévision locale de MétéoSuisse, temps du jour", it: "Previsione locale di MeteoSvizzera, tempo del giorno" },
+};
+const suText = (hass, key) => SU_TEXT[key][lang(hass)] || SU_TEXT[key].en;
+const SU_WINDS = { de: ["N", "NO", "O", "SO", "S", "SW", "W", "NW"], en: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], fr: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], it: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"] };
+const SU_REFRESH = { now: 10 * 60000, day: 60 * 60000 };
+
+class SwissMeteoSunCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._data = {};
+    this._at = {};
+    this._busy = {};
+    this._pick = null;
+  }
+  setConfig(config) {
+    if (!config || !config.entity) throw new Error("entity is required");
+    this._config = { days: 5, show_map: true, theme: "meteo", ...config };
+    this._data = {};
+    this._at = {};
+    this._tab = this._tab ?? null;
+    if (this._hass) this._go();
+  }
+  static getConfigElement() {
+    return document.createElement("swiss-meteo-sun-card-editor");
+  }
+  static getStubConfig(hass, entities) {
+    return { entity: stubEntity(hass, entities) };
+  }
+  getCardSize() {
+    return 7;
+  }
+  set hass(hass) {
+    this._hass = hass;
+    if (this._tab == null) {
+      // while it is dark, the day to come is the question: today before sunrise, tomorrow after sunset
+      const dark = hass.states["sun.sun"] ? hass.states["sun.sun"].state === "below_horizon" : isNightAt(new Date(), hass);
+      this._tab = !dark ? "now" : new Date().getHours() < 12 ? 0 : 1;
+    }
+    this._go();
+  }
+  _go() {
+    const tab = this._tab;
+    const key = String(tab);
+    const every = tab === "now" ? SU_REFRESH.now : SU_REFRESH.day;
+    const failed = this._data[key] && this._data[key].failed;
+    // a tab read yesterday is another day now
+    const old = Date.now() - (this._at[key] || 0) > (failed ? 60000 : every) || new Date(this._at[key] || 0).toDateString() !== new Date().toDateString();
+    if (!this._busy[key] && old && !document.hidden) this._load(tab, key);
+    else if (!this._drawn) this._render();
+  }
+  async _load(tab, key) {
+    if (!this._hass || !this._hass.callWS) return;
+    this._busy[key] = true;
+    this._at[key] = Date.now();
+    if (!this._data[key]) this._render();
+    const msg = { type: "swiss_meteo/sun", entity_id: this._config.entity };
+    if (tab !== "now") msg.day = tab;
+    try {
+      this._data[key] = await this._hass.callWS(msg);
+    } catch (e) {
+      this._data[key] = { failed: true };
+    } finally {
+      this._busy[key] = false;
+    }
+    if (String(this._tab) === key) this._render();
+  }
+  _direction(place, here) {
+    const names = SU_WINDS[lang(this._hass)] || SU_WINDS.en;
+    const deg = (Math.atan2(place.e - here.e, place.n - here.n) * 180) / Math.PI;
+    return names[Math.round(((deg + 360) % 360) / 45) % 8];
+  }
+  _map(d, home) {
+    const dot = (x, y, r, cls, more = "") => `<circle class="${cls}" cx="${x}" cy="${-y}" r="${r}"${more} />`;
+    const dots = d.night ? "" : d.dots.map(([e, n, sun]) => dot(e, n, sun ? 2.6 : 1.7, sun ? "sun" : "grey")).join("");
+    const picks = d.night ? "" : d.places.map((p, i) => `<g class="pin${this._pick === i ? " on" : ""}" data-i="${i}"><title>${esc(p.name)}, ${fmt(p.km)} km</title>${dot(p.e, p.n, 9, "hit")}${dot(p.e, p.n, this._pick === i ? 6 : 4.4, "place")}</g>`).join("");
+    const lakes = SM_SHAPE.lakes ? `<path class="lake" d="${smPath(SM_SHAPE.lakes)}" />` : "";
+    const me = home ? `<g class="me"><title>${esc(suText(this._hass, "you"))}</title>${dot(home.e, home.n, 4.2, "ring")}${dot(home.e, home.n, 1.6, "core")}</g>` : "";
+    return `<svg class="map" viewBox="${SM_VIEW.x} ${SM_VIEW.y} ${SM_VIEW.w} ${SM_VIEW.h}" role="img" aria-label="${esc(suText(this._hass, "title"))}"><path class="land" d="${smPath(SM_SHAPE.ch)}" />${dots}${lakes}${picks}${me}</svg>`;
+  }
+  _home() {
+    const st = this._hass.states[this._config.entity];
+    const lat = st && st.attributes.latitude, lon = st && st.attributes.longitude;
+    if (lat == null || lon == null) return null;
+    const [e, n] = wgsToLv95(Number(lon), Number(lat));
+    return { e, n };
+  }
+  _render() {
+    if (!this._hass || !this._config) return;
+    this._drawn = true;
+    const hass = this._hass;
+    const l = lang(hass);
+    const d = this._data[String(this._tab)];
+    const now = this._tab === "now";
+    const count = Math.max(1, Math.min(8, Number(this._config.days) || 5));
+    const tabs = ["now", ...Array.from({ length: count }, (_, i) => i)].map((t) => {
+      const date = new Date();
+      date.setDate(date.getDate() + (t === "now" ? 0 : t));
+      const label = t === "now" ? suText(hass, "now") : dayLabel(hass, date, t);
+      return `<button class="tab${t === this._tab ? " on" : ""}" data-t="${t}" aria-pressed="${t === this._tab}">${esc(label)}</button>`;
+    });
+    let body = `<div class="say">${esc(suText(hass, d && d.failed ? "failed" : "loading"))}</div>`;
+    let foot = "";
+    if (d && !d.failed) {
+      const home = d.home || this._home() || d.here;
+      const first = d.places[0];
+      let say;
+      if (d.night) say = suText(hass, "night");
+      else if (!first) say = suText(hass, now ? "nowhere_now" : "nowhere_day");
+      else if (d.here && d.here.sunny && d.here.km <= 10) say = suText(hass, now ? "here_now" : "here_day").replace("{p}", d.here.name);
+      else say = suText(hass, "nearest").replace("{p}", first.name).replace("{km}", fmt(first.km)).replace("{dir}", home ? this._direction(first, home) : "");
+      const rows = d.night ? [] : d.places.map((p, i) => {
+        const icon = iconFor(p.symbol ?? 1, "sunny", false, false);
+        const where = [p.height != null ? `${fmt(p.height)} ${LL(hass, "asl")}` : "", `${fmt(p.km)} km ${home && p.km > 0 ? this._direction(p, home) : ""}`].filter(Boolean).join(" · ");
+        return `<button class="row${this._pick === i ? " on" : ""}" data-i="${i}"><img src="${icon}" alt="" /><span class="nm"><b>${esc(p.name)}</b><small>${esc(where)}</small></span><span class="t">${p.temperature == null ? "–" : smDeg(p.temperature)}</span></button>`;
+      });
+      body = `<div class="say">${esc(say)}</div><div class="in">${this._config.show_map === false ? "" : this._map(d, home)}${rows.length ? `<div class="list">${rows.join("")}</div>` : ""}</div>`;
+      foot = now && d.time ? suText(hass, "src_now").replace("{t}", new Date(d.time).toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit" })) : suText(hass, "src_day");
+      if (!d.night && d.dots.length && this._config.show_map !== false) foot = `<span class="key"><i class="k1"></i>${esc(suText(hass, "sunny"))}<i class="k0"></i>${esc(suText(hass, "not_sunny"))}<i class="k2"></i>${esc(suText(hass, "you"))}</span><span>${esc(foot)}</span>`;
+      else foot = esc(foot);
+    }
+    const cls = this._config.theme === "ha" ? "ha" : this._config.theme === "glass" ? "gl" : "meteo";
+    this.shadowRoot.innerHTML = `<style>${SMALL_CARD_CSS}
+      ha-card { container-type: inline-size; }
+      button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+      button:focus-visible { outline: 2px solid var(--sm-sun); outline-offset: 1px; }
+      .tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
+      .tab { flex: 1 0 auto; padding: 7px 10px; border-radius: 8px; background: var(--sm-panel); white-space: nowrap; }
+      .tab.on { background: var(--sm-on); font-weight: 600; }
+      .say { font-size: 1.1em; font-weight: 500; line-height: 1.3; min-height: 1.3em; }
+      .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 6px; }
+      @container (min-width: 620px) { .in { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; } }
+      .map { display: block; width: 100%; height: auto; }
+      .land { fill: var(--sm-panel); stroke: var(--sm-dim); stroke-width: 0.8; } .lake { fill: var(--sm-lake); }
+      .sun { fill: var(--sm-sun); opacity: 0.75; } .grey { fill: var(--sm-dim); opacity: 0.35; }
+      .place { fill: var(--sm-sun); stroke: var(--sm-edge); stroke-width: 1.4; } .hit { fill: transparent; } .pin { cursor: pointer; }
+      .ring { fill: var(--sm-edge); stroke: var(--sm-me); stroke-width: 2; } .core { fill: var(--sm-me); }
+      .list { display: flex; flex-direction: column; }
+      .row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; text-align: left; }
+      .row.on { background: var(--sm-panel); }
+      .row img { width: 34px; height: 34px; flex: none; } .nm { flex: 1; min-width: 0; line-height: 1.2; }
+      .nm b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nm small { color: var(--sm-dim); }
+      .t { font-size: 1.15em; font-variant-numeric: tabular-nums; }
+      .foot { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: space-between; }
+      .key { display: inline-flex; align-items: center; gap: 4px; } .key i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-left: 6px; } .key i:first-child { margin-left: 0; }
+      .k1 { background: var(--sm-sun); } .k0 { background: var(--sm-dim); opacity: 0.5; } .k2 { box-shadow: inset 0 0 0 2px var(--sm-me); }
+    </style><ha-card class="${cls}"><div class="title">${esc(this._config.title || suText(hass, "title"))}</div>
+      <div class="tabs">${tabs.join("")}</div>${body}${foot ? `<div class="foot">${foot}</div>` : ""}</ha-card>`;
+    for (const el of this.shadowRoot.querySelectorAll(".tab")) el.addEventListener("click", () => {
+      this._tab = el.dataset.t === "now" ? "now" : Number(el.dataset.t);
+      this._pick = null;
+      this._drawn = false;
+      this._render();
+      this._go();
+    });
+    for (const el of this.shadowRoot.querySelectorAll("[data-i]")) el.addEventListener("click", () => {
+      const i = Number(el.dataset.i);
+      this._pick = this._pick === i ? null : i;
+      this._render();
+    });
+  }
+}
+customElements.define("swiss-meteo-sun-card", SwissMeteoSunCard);
+
+class SwissMeteoSunCardEditor extends SwissMeteoBaseEditor {}
+SwissMeteoSunCardEditor.defaults = { days: 5, show_map: true, theme: "meteo" };
+SwissMeteoSunCardEditor.schema = [
+  { name: "entity", required: true, selector: { entity: { domain: "weather", integration: "swiss_meteo" } } },
+  { name: "title", selector: { text: {} } },
+  { name: "days", selector: { number: { min: 1, max: 8, mode: "box" } } },
+  { name: "show_map", selector: { boolean: {} } },
+  SMALL_THEME,
+];
+customElements.define("swiss-meteo-sun-card-editor", SwissMeteoSunCardEditor);
+window.customCards.push({
+  type: "swiss-meteo-sun-card",
+  name: "Swiss Meteo – where is the sun",
+  description: "The nearest places and mountains with sun, now or on one of the coming days, on a map and as a list.",
+  preview: false,
+});
+
+/* ------------------------------------------------------------------------
+ * Weather page — a dashboard that puts the cards together by itself: one
+ * page per place, with what is set up for it. Home Assistant offers it as
+ * "Swiss Meteo" when a dashboard is created. Entities are found through the
+ * registry, so renamed ones are found as well. Nothing is stored.
+ *   strategy: { type: custom:swiss-meteo, theme: meteo|ha|glass, title, max_columns }
+ * ---------------------------------------------------------------------- */
+(() => {
+  const TEXT = {
+    title: { de: "Wetter", en: "Weather", fr: "Météo", it: "Meteo" },
+    nothing: {
+      de: "Swiss Meteo ist noch nicht eingerichtet. Füge unter **Einstellungen → Geräte & Dienste** die Integration «Swiss Meteo» mit deinem Ort hinzu und lade diese Seite neu.",
+      en: "Swiss Meteo is not set up yet. Add the integration “Swiss Meteo” with your place under **Settings → Devices & services** and reload this page.",
+      fr: "Swiss Meteo n'est pas encore configuré. Ajoutez l'intégration « Swiss Meteo » avec votre lieu sous **Paramètres → Appareils et services**, puis rechargez cette page.",
+      it: "Swiss Meteo non è ancora configurato. Aggiungi l'integrazione «Swiss Meteo» con il tuo luogo in **Impostazioni → Dispositivi e servizi** e ricarica questa pagina.",
+    },
+    failed: { de: "Die Liste der Entitäten ist nicht lesbar:", en: "The list of entities cannot be read:", fr: "La liste des entités est illisible :", it: "L'elenco delle entità non è leggibile:" },
+  };
+  const word = (hass, key) => TEXT[key][lang(hass)] || TEXT[key].en;
+  const section = (...cards) => ({ type: "grid", cards: cards.filter(Boolean).map((c) => ({ ...c, grid_options: { columns: "full" } })) });
+
+  const pageOf = (hass, entry, own, config) => {
+    const has = (key) => own.some((e) => e.unique_id === `${entry}_${key}`);
+    const weather = own.find((e) => e.entity_id.startsWith("weather.") && !e.config_subentry_id).entity_id;
+    const theme = config.theme || "meteo";
+    const card = (type, more = {}) => ({ type: `custom:swiss-meteo-${type}`, entity: weather, theme, ...more });
+    const state = hass.states[weather];
+    const a = (state && state.attributes) || {};
+    return {
+      title: a.point_name || a.friendly_name || word(hass, "title"),
+      path: entry.toLowerCase(),
+      type: "sections",
+      max_columns: Number(config.max_columns) > 0 ? Number(config.max_columns) : 3,
+      sections: [
+        section({ type: "custom:swiss-meteo-card", entity: weather, theme, show_summary: true, show_daily: false }, has("radar_rain_eta") && card("rain-card")),
+        section(card("daily-card")),
+        has("radar_rain_eta") && section(card("radar-card")),
+        section(card("sun-card")),
+        section({ type: "custom:swiss-meteo-switzerland-card", theme, fit_screen: false }),
+        has("month_temperature") && section(card("climate-card")),
+      ].filter(Boolean),
+    };
+  };
+
+  class SwissMeteoDashboard extends HTMLElement {
+    static async generate(config, hass) {
+      const title = (config && config.title) || "Swiss Meteo";
+      const note = (content) => ({ title, views: [{ title, cards: [{ type: "markdown", content }] }] });
+      let entities;
+      try {
+        entities = await hass.callWS({ type: "config/entity_registry/list" });
+      } catch (err) {
+        return note(`${word(hass, "failed")} ${(err && err.message) || err}`);
+      }
+      const byEntry = new Map();
+      for (const e of entities) {
+        if (e.platform !== "swiss_meteo" || e.disabled_by || !e.config_entry_id) continue;
+        if (!byEntry.has(e.config_entry_id)) byEntry.set(e.config_entry_id, []);
+        byEntry.get(e.config_entry_id).push(e);
+      }
+      const views = [...byEntry]
+        .filter(([, own]) => own.some((e) => e.entity_id.startsWith("weather.") && !e.config_subentry_id))
+        .map(([entry, own]) => pageOf(hass, entry, own, config || {}));
+      if (!views.length) return note(word(hass, "nothing"));
+      return { title, views };
+    }
+    static getCreateSuggestions(hass) {
+      return { title: word(hass, "title"), icon: "mdi:weather-partly-cloudy" };
+    }
+  }
+  customElements.define("ll-strategy-dashboard-swiss-meteo", SwissMeteoDashboard);
+  window.customStrategies = window.customStrategies || [];
+  window.customStrategies.push({
+    type: "swiss-meteo",
+    strategyType: "dashboard",
+    name: "Swiss Meteo",
+    description: "The weather of your places: today in a sentence, rain in the next hour, radar, the coming days and where the sun is.",
+  });
+})();
 
 console.info(`%c SWISS-METEO-CARD %c ${CARD_VERSION} `, "color: white; background: #c8102e; font-weight: 700;", "color: #c8102e; background: white; font-weight: 700;");

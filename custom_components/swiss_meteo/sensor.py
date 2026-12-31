@@ -95,8 +95,10 @@ from .fog import STATES as FOG_STATES, FogCoordinator
 from .forecast import cloud_coverage, cloud_layer, daily_values
 from .meteoalarm import LEVELS as WARNING_LEVELS, Place, WarningsCoordinator, WarningsData
 from .open_meteo import AQI_LEVELS, POLLEN_SPECIES, OpenMeteoCoordinator, aqi_level
-from .radar import RadarCoordinator
+from .radar import RAIN_MIN, RadarCoordinator, RadarData
 from .pollen import LEVELS, SPECIES, PollenCoordinator
+from .localization import get_language
+from .summary import day_summary, main_weather
 
 # key -> (device class, unit, state class, enabled by default)
 _STATION_META: dict[str, tuple[SensorDeviceClass | None, str | None, SensorStateClass, bool]] = {
@@ -156,6 +158,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     for day_key in ("today", "tomorrow"):
         for what in ("max", "min", "precipitation"):
             entities.append(DayValueSensor(hass, entry, data.forecast, day_key, what))
+        entities.append(SummarySensor(hass, entry, data.forecast, day_key))
     for key in DERIVED_KEYS:
         if not data.forecast.hourly_enabled and key not in _DAILY_ONLY_KEYS:
             continue
@@ -431,6 +434,32 @@ _EXTENDED_KEYS = (
 )
 # The hours the lowest zero-degree level is looked for in.
 ZERO_DEGREE_HOURS = 48
+
+
+class SummarySensor(_Base[ForecastCoordinator]):
+    """The day in one sentence (summary.py), in the language of Home Assistant."""
+
+    _unrecorded_attributes = frozenset({"parts"})
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator, day_key: str) -> None:
+        super().__init__(hass, entry, coordinator, f"{day_key}_summary")
+        self._ahead = 1 if day_key == "tomorrow" else 0
+
+    def _summary(self) -> dict[str, Any] | None:
+        snap = self.coordinator.data
+        if snap is None:
+            return None
+        return day_summary(snap, dt_util.now().date() + timedelta(days=self._ahead), get_language(self.hass))
+
+    @property
+    def native_value(self) -> str | None:
+        summary = self._summary()
+        return summary["text"][:255] if summary else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        summary = self._summary()
+        return {"weather": main_weather(summary["parts"]), "parts": summary["parts"]} if summary else {}
 
 
 class DerivedSensor(_Base[ForecastCoordinator]):
@@ -934,11 +963,30 @@ class RadarDistanceSensor(_RadarBase):
         return {**super().extra_state_attributes, "bearing": d.nearest_bearing, "search_radius_km": 60} if d else {}
 
 
+def _next_hour(d: RadarData) -> dict[str, Any]:
+    """The rain of the coming hour at the point: when it begins, ends and
+    is strongest, and the curve itself in steps of five minutes."""
+    steps = [(d.frame_ts + timedelta(minutes=5 * i), rate) for i, rate in enumerate(d.next_hour)]
+    wet = [i for i, (_ts, rate) in enumerate(steps) if rate >= RAIN_MIN]
+    begins = ends = None
+    if wet:
+        begins = steps[wet[0]][0]
+        dry = next((ts for ts, rate in steps[wet[0]:] if rate < RAIN_MIN), None)
+        ends = dry
+    return {
+        "rain_begins": dt_util.as_local(begins).isoformat() if begins else None,
+        "rain_ends": dt_util.as_local(ends).isoformat() if ends else None,
+        "strongest_rate": max(d.next_hour, default=None),
+        "next_hour": [{"time": dt_util.as_local(ts).isoformat(), "rate": rate} for ts, rate in steps],
+    }
+
+
 class RadarEtaSensor(_RadarBase):
     """Minutes until rain reaches the point, from the motion of the rain
     field in the last frames (0 while it rains); unknown when no rain is
     heading here within two hours."""
 
+    _unrecorded_attributes = frozenset({"next_hour"})
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_suggested_display_precision = 0
@@ -953,7 +1001,7 @@ class RadarEtaSensor(_RadarBase):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data
-        return {**super().extra_state_attributes, "speed_kmh": d.speed_kmh, "direction": d.direction} if d else {}
+        return {**super().extra_state_attributes, "speed_kmh": d.speed_kmh, "direction": d.direction, **_next_hour(d)} if d else {}
 
 
 class PersonRainEtaSensor(_Base[RadarCoordinator]):
@@ -962,6 +1010,7 @@ class PersonRainEtaSensor(_Base[RadarCoordinator]):
     two hours, when nobody knows where the person is, or when they are
     outside the radar composite."""
 
+    _unrecorded_attributes = frozenset({"next_hour"})
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -994,6 +1043,7 @@ class PersonRainEtaSensor(_Base[RadarCoordinator]):
             "nearest_rain_km": d.nearest_km,
             "speed_kmh": d.speed_kmh,
             "direction": d.direction,
+            **_next_hour(d),
             "radar_time": d.frame_ts.isoformat(),
             "estimate": "derived from the MeteoSwiss PRECIP radar composite, not an official nowcast",
         }

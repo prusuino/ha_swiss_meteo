@@ -1180,6 +1180,12 @@
       },
       "airing_humidity": {
         "name": "Humidity After Airing"
+      },
+      "today_summary": {
+        "name": "Weather Today in a Sentence"
+      },
+      "tomorrow_summary": {
+        "name": "Weather Tomorrow in a Sentence"
       }
     },
     "binary_sensor": {

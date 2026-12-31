@@ -62,7 +62,7 @@ async def run(hass: HomeAssistant, freezer, coordinator: LocalCoordinator, hours
 def seeded(hass_storage, **changes) -> None:
     """A store that has compared enough: two kelvin colder than forecast."""
     data = {
-        "reference": SENSOR, "point": [800100, 2], "since": (NOW - timedelta(days=5)).timestamp(), "compared": 120,
+        "reference": SENSOR, "point": [800100, 2], "hours_stand_for": "start", "since": (NOW - timedelta(days=5)).timestamp(), "compared": 120,
         "overall": [MEMORY, -2.0], "hours": {}, "bins": {}, "ahead": [], "scores": [],
     }
     data.update(changes)
@@ -345,7 +345,7 @@ async def test_the_store_is_written_while_running(hass: HomeAssistant, setup_int
     assert hass_storage[KEY]["data"]["compared"] >= 1
 
 
-@pytest.mark.parametrize("change", [{"reference": "sensor.other"}, {"point": [1, 2]}])
+@pytest.mark.parametrize("change", [{"reference": "sensor.other"}, {"point": [1, 2]}, {"hours_stand_for": None}])
 async def test_another_sensor_or_point_starts_anew(hass: HomeAssistant, setup_integration, hass_storage, change) -> None:
     seeded(hass_storage, **change)
     measure(hass, 3.0)

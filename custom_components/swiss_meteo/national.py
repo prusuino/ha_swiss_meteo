@@ -13,6 +13,8 @@ many cards and entries there are:
 * Any place: a voice assistant may ask for a place that is not set up. Its
   days are looked up in the four daily files (0.8 MB compressed together),
   read then and kept compressed for three hours.
+* Where the sun shines: now from the file with the newest ten minutes of all
+  stations (16 KB), for a day to come from the same four daily files.
 * Radar: the composite files of the last hour (30 to 160 KB each), and the
   day's catalogue entry (160 KB) when they are not there under their usual name.
 """
@@ -26,7 +28,7 @@ import logging
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import aiohttp
@@ -34,9 +36,19 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, USER_AGENT
+from .const import DOMAIN, STATIONS_NOW_URL, USER_AGENT
 from .meteoalarm import FeedEntry
-from .ogd import OgdError, OgdUnavailable, Point, async_fetch_points, async_find_latest_run, forecast_file_url
+from .ogd import (
+    OgdError,
+    OgdUnavailable,
+    Point,
+    Station,
+    async_fetch_points,
+    async_fetch_stations,
+    async_find_latest_run,
+    distance_km,
+    forecast_file_url,
+)
 from .place_names import search_points
 from .radar import (
     _CATALOGUE_EVERY,
@@ -111,6 +123,16 @@ _R_W, _R_H = 370, 240
 _R_COL, _R_ROW = _R_EAST - 2255, 1480 - _R_NORTH
 _RADAR_FRAMES = 13  # an hour
 
+# Where the sun shines
+SUN_SYMBOLS = frozenset({1, 2, 26})  # sunny, mostly sunny, high clouds
+SUN_MINUTES = 7.0  # sunshine in ten minutes from which it shines there now
+SUN_PLACES = 8  # places named
+SUN_APART_KM = 10.0  # and how far they lie from each other at least
+SUN_DAYLIGHT = 20.0  # W/m²: with less than this at every station it is night
+_SUN_GRID_KM = 8.0  # one dot of the map stands for a square of this size
+_STATIONS_NOW_EVERY = timedelta(minutes=5)
+_STATIONS_NOW_KEEP = timedelta(minutes=45)
+
 
 def km(lat: float, lon: float) -> tuple[float, float]:
     """LV95 kilometres, the coordinates of the map."""
@@ -155,6 +177,116 @@ def point_days(packed: dict[str, bytes], point: Point) -> list[dict[str, Any]]:
             except (IndexError, ValueError):
                 continue
     return [{"date": f"{d[:4]}-{d[4:6]}-{d[6:]}", **values} for d, values in sorted(days.items())]
+
+
+@dataclass(frozen=True)
+class Spot:
+    """A place of the sun search."""
+
+    name: str
+    height: float | None
+    lat: float
+    lon: float
+    sunny: bool
+    temperature: float | None
+    symbol: int | None = None
+    minutes: float | None = None
+
+    def as_dict(self, lat: float, lon: float) -> dict[str, Any]:
+        e, n = km(self.lat, self.lon)
+        return {
+            "name": self.name,
+            "height": None if self.height is None else round(self.height),
+            "e": e,
+            "n": n,
+            "km": round(distance_km(lat, lon, self.lat, self.lon)),
+            "sunny": self.sunny,
+            "temperature": self.temperature,
+            "symbol": self.symbol,
+            "minutes": self.minutes,
+        }
+
+
+def day_spots(packed: dict[str, bytes], points: list[Point], day: date) -> list[Spot]:
+    """Every forecast point with its symbol and high of a day."""
+    wanted = {"jp2000d0": "symbol", "tre200px": "high"}
+    stamp = day.strftime("%Y%m%d").encode()
+    found: dict[tuple[bytes, bytes], dict[str, float]] = {}
+    for param, key in wanted.items():
+        for line in zlib.decompress(packed[param]).splitlines():
+            fields = line.split(b";")
+            if len(fields) < 4 or not fields[2].startswith(stamp):
+                continue
+            try:
+                found.setdefault((fields[0], fields[1]), {})[key] = float(fields[3])
+            except ValueError:
+                continue
+    spots: list[Spot] = []
+    for point in points:
+        values = found.get((str(point.point_id).encode(), str(point.point_type).encode()))
+        if values is None or "symbol" not in values:
+            continue
+        code = int(values["symbol"])
+        spots.append(Spot(point.name, point.height, point.lat, point.lon, code in SUN_SYMBOLS, values.get("high"), symbol=code))
+    return spots
+
+
+def station_spots(body: bytes, stations: list[Station], now: datetime) -> tuple[list[Spot], datetime | None, bool]:
+    """The stations that measure sunshine, the time of the newest row and
+    whether it is day anywhere."""
+    by_abbr = {station.abbr.upper(): station for station in stations}
+    spots: list[Spot] = []
+    newest: datetime | None = None
+    day = False
+
+    def number(row: dict[str, str], column: str) -> float | None:
+        try:
+            return float(row.get(column) or "")
+        except ValueError:
+            return None
+
+    for row in csv.DictReader(io.StringIO(body.decode("latin-1")), delimiter=";"):
+        station = by_abbr.get((row.get("Station/Location") or "").upper())
+        minutes = number(row, "sre000z0")
+        try:
+            when = datetime.strptime(row.get("Date") or "", "%Y%m%d%H%M").replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        if station is None or minutes is None or now - when > _STATIONS_NOW_KEEP:
+            continue
+        newest = when if newest is None else max(newest, when)
+        day = day or (number(row, "gre000z0") or 0.0) >= SUN_DAYLIGHT or minutes > 0
+        spots.append(
+            Spot(station.name, station.height, station.lat, station.lon, minutes >= SUN_MINUTES, number(row, "tre200s0"), minutes=minutes)
+        )
+    return spots, newest, day
+
+
+def nearest_sun(spots: list[Spot], lat: float, lon: float) -> dict[str, Any]:
+    """The nearest sunny places, the spot closest to the place itself and
+    the dots of the map."""
+    by_distance = sorted(spots, key=lambda spot: distance_km(lat, lon, spot.lat, spot.lon))
+    chosen: list[Spot] = []
+    for spot in by_distance:
+        if spot.sunny and all(distance_km(spot.lat, spot.lon, other.lat, other.lon) >= SUN_APART_KM for other in chosen):
+            chosen.append(spot)
+            if len(chosen) == SUN_PLACES:
+                break
+    squares: dict[tuple[int, int], list[int]] = {}
+    for spot in spots:
+        e, n = km(spot.lat, spot.lon)
+        count = squares.setdefault((int(e // _SUN_GRID_KM), int(n // _SUN_GRID_KM)), [0, 0])
+        count[0] += 1
+        count[1] += spot.sunny
+    dots = [
+        [round((col + 0.5) * _SUN_GRID_KM, 1), round((row + 0.5) * _SUN_GRID_KM, 1), 1 if sunny * 2 >= total else 0]
+        for (col, row), (total, sunny) in sorted(squares.items())
+    ]
+    return {
+        "here": by_distance[0].as_dict(lat, lon) if by_distance else None,
+        "places": [spot.as_dict(lat, lon) for spot in chosen],
+        "dots": dots,
+    }
 
 
 def _thin(ring: list[tuple[float, float]]) -> list[list[float]]:
@@ -223,6 +355,14 @@ class NationalData:
         self._points_at: datetime | None = None
         self._packed: dict[str, bytes] = {}
         self._packed_at: datetime | None = None
+        self._packed_failed: datetime | None = None
+        self._spots: dict[date, list[Spot]] = {}  # of the packed files
+        self._now_lock = asyncio.Lock()
+        self._stations: list[Station] = []
+        self._stations_at: datetime | None = None
+        self._stations_now: bytes = b""
+        self._stations_now_at: datetime | None = None
+        self._stations_now_tried: datetime | None = None
 
     async def _get(self, session: aiohttp.ClientSession, url: str, account: Account | None) -> bytes:
         try:
@@ -283,30 +423,80 @@ class NationalData:
         async with self._any_lock:
             now = dt_util.utcnow()
             session = async_get_clientsession(self._hass)
-            if self._points_at is None or now - self._points_at >= _POINTS_KEEP:
-                with metered(account):
-                    self._points = await async_fetch_points(session)
-                self._points_at = now
+            await self._read_points(session, now, account)
             matches = await self._hass.async_add_executor_job(search_points, self._points, query)
             if not matches:
                 return [], []
-            if self._packed_at is None or now - self._packed_at >= _FORECAST_MAX_AGE:
-                try:
-                    run = await async_find_latest_run(session, now)
-                    if run is None:
-                        raise OgdUnavailable("no forecast run for the last hours")
-                    packed: dict[str, bytes] = {}
-                    for param in _ANY_PARAMS:
-                        body = await self._get(session, forecast_file_url(run, param), account)
-                        packed[param] = await self._hass.async_add_executor_job(zlib.compress, body)
-                    self._packed, self._packed_at = packed, now
-                except OgdError as err:
-                    if self._packed_at is None or now - self._packed_at > _FORECAST_KEEP:
-                        raise
-                    _LOGGER.debug("Daily files not read, keeping the last ones: %s", err)
+            await self._read_packed(session, now, account)
             days = await self._hass.async_add_executor_job(point_days, self._packed, matches[0])
         today = dt_util.now().date().isoformat()
         return matches, [day for day in days if day["date"] >= today]
+
+    async def _read_points(self, session: aiohttp.ClientSession, now: datetime, account: Account | None) -> None:
+        if self._points_at is None or now - self._points_at >= _POINTS_KEEP:
+            with metered(account):
+                self._points = await async_fetch_points(session)
+            self._points_at = now
+
+    async def _read_packed(self, session: aiohttp.ClientSession, now: datetime, account: Account | None) -> None:
+        """The daily files of all points, at most every three hours."""
+        if self._packed_at is not None and now - self._packed_at < _FORECAST_MAX_AGE:
+            return
+        kept = self._packed_at is not None and now - self._packed_at <= _FORECAST_KEEP
+        if kept and self._packed_failed is not None and now - self._packed_failed < _RETRY_AFTER:
+            return
+        try:
+            run = await async_find_latest_run(session, now)
+            if run is None:
+                raise OgdUnavailable("no forecast run for the last hours")
+            packed: dict[str, bytes] = {}
+            for param in _ANY_PARAMS:
+                body = await self._get(session, forecast_file_url(run, param), account)
+                packed[param] = await self._hass.async_add_executor_job(zlib.compress, body)
+            self._packed, self._packed_at, self._packed_failed, self._spots = packed, now, None, {}
+        except OgdError as err:
+            self._packed_failed = now
+            if not kept:
+                raise
+            _LOGGER.debug("Daily files not read, keeping the last ones: %s", err)
+
+    async def async_sun_day(self, lat: float, lon: float, ahead: int, account: Account | None = None) -> dict[str, Any]:
+        """Where the sun is expected on a day, seen from a place. Raises
+        OgdError when nothing can be read."""
+        async with self._any_lock:
+            now = dt_util.utcnow()
+            session = async_get_clientsession(self._hass)
+            await self._read_points(session, now, account)
+            await self._read_packed(session, now, account)
+            day = dt_util.now().date() + timedelta(days=ahead)
+            if day not in self._spots:
+                self._spots[day] = await self._hass.async_add_executor_job(day_spots, self._packed, self._points, day)
+            spots = self._spots[day]
+        result = await self._hass.async_add_executor_job(nearest_sun, spots, lat, lon)
+        return {"date": day.isoformat(), "time": None, "night": False, **result}
+
+    async def async_sun_now(self, lat: float, lon: float, account: Account | None = None) -> dict[str, Any]:
+        """Where the sun shines right now, as the stations measure it."""
+        async with self._now_lock:
+            now = dt_util.utcnow()
+            session = async_get_clientsession(self._hass)
+            if self._stations_at is None or now - self._stations_at >= _POINTS_KEEP:
+                with metered(account):
+                    self._stations = await async_fetch_stations(session)
+                self._stations_at = now
+            if self._stations_now_tried is None or now - self._stations_now_tried >= _STATIONS_NOW_EVERY:
+                self._stations_now_tried = now
+                try:
+                    self._stations_now = await self._get(session, STATIONS_NOW_URL, account)
+                    self._stations_now_at = now
+                except OgdError as err:
+                    if self._stations_now_at is None or now - self._stations_now_at > _STATIONS_NOW_KEEP:
+                        raise
+                    _LOGGER.debug("Station file not read, keeping the last one: %s", err)
+        spots, newest, day = station_spots(self._stations_now, self._stations, now)
+        if newest is None:
+            raise OgdError("the station file holds no recent sunshine")
+        return {"date": dt_util.now().date().isoformat(), "time": newest.isoformat(), "night": not day, **nearest_sun(spots, lat, lon)}
 
     async def _read_frames(self, session: aiohttp.ClientSession, newest: datetime, account: Account | None) -> None:
         """The frames of the last hour that are not held yet."""

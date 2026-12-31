@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **New: a finished weather page.** Create a dashboard, pick *Swiss Meteo*, done: today in a sentence, rain in the next hour, the days, the radar, where the sun is, all of Switzerland and the climate stripes, with a tab per place and in one to three columns, as the screen allows.
+- **New: rain in the next hour.** A card with the curve from the radar: when it begins, how strong it gets, when it ends. The sensor *Radar rain in* carries the same as attributes (`rain_begins`, `rain_ends`, `strongest_rate`), also for a person who is on the way.
+- **New: the day in one sentence.** Two sensors, for today and tomorrow, say for example "Until 11:00 fog or low stratus, then sunny, rain from 17:00. 2 to 8 °C.", ready for a morning notification or a loudspeaker. They follow the language of Home Assistant (German, French, Italian, English). The main card shows them with `show_summary: true`.
+- **New: where is the sun?** A card with the nearest places and mountains with sun, now or on one of the coming days, on a map and as a list.
+- **Fixed: the hours of the forecast were told an hour late.** MeteoSwiss stamps the values of an hour with its end, and they were shown under that time: rain between 16:00 and 17:00 stood at 17:00. Hourly forecast, next rain, best window, laundry, mowing, frost, slippery conditions and the triggers now all mean the hour itself. If you moved an automation by an hour to make up for it, move it back.
+- With the forecast corrected by your own sensor, the learning starts anew after this update and is back after two days: it had compared each hour with the forecast of the hour before.
+
 ## 1.21.0 — 2026-12-31
 
 - **New: the diffuse part of the solar radiation, hour by hour.** Direct sun comes from one direction, diffuse light from the whole sky; a facade or a north-facing roof lives mostly off the second. With both values an automation can judge each side of the house on its own, for shading for example. Every hour of the hourly forecast carries `diffuse_radiation` (W/m²) next to `global_radiation`, and the weather entity shows the running hour as an attribute. Only with the **extended hourly values** switched on; nothing more is downloaded.

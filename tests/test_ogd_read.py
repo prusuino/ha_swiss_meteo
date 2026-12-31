@@ -612,7 +612,8 @@ async def test_forecast_lists_what_could_not_be_read() -> None:
     assert data.run == RUN
     assert data.point == ZURICH
     assert set(data.series) == {"rre150h0", "fu3010h0"}
-    assert data.series["rre150h0"] == expected(ZURICH, times)
+    # stamped with the end of the hour in the file, kept under its start
+    assert data.series["rre150h0"] == [(ts - timedelta(hours=1), value) for ts, value in expected(ZURICH, times)]
     assert sorted(data.missing) == ["gre000h0", "sre000h0"]
     assert data.stats.requests == 7  # four sizes, three files
     assert data.stats.bytes > 0
