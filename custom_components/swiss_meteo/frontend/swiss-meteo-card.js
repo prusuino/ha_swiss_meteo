@@ -142,7 +142,9 @@ function iconFor(symbol, condition, night, animated = true) {
 }
 function fmt(value, digits = 0) {
   if (value == null || Number.isNaN(Number(value))) return "–";
-  return Number(value).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const v = Number(value);
+  // no "-0" for what rounds to zero
+  return (Number(v.toFixed(digits)) === 0 ? 0 : v).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 // Another entity of the same place: by the usual name, else (renamed ones)
 // by the device and what the entity is.
@@ -990,7 +992,7 @@ class SwissMeteoDailyCard extends HTMLElement {
       ha-card.small .toggles { margin: 10px 0 2px 4px; }
       .empty { opacity: 0.7; padding: 8px 0; }
       .list { background: var(--sm-panel); border-radius: 4px; overflow: hidden; }
-      .row { display: grid; grid-template-columns: var(--wd, 3.4em) 56px auto 28px 1fr; grid-template-areas: "wd sym temps drops mm" "extra extra extra extra extra";
+      .row { display: grid; grid-template-columns: var(--wd, 3.4em) 56px auto 28px minmax(max-content, 1fr); grid-template-areas: "wd sym temps drops mm" "extra extra extra extra extra";
         align-items: center; gap: 0 8px; padding: 8px 12px; border-top: 2px solid var(--sm-line); color: var(--sm-text); }
       .row.first { border-top: none; }
       .wd { grid-area: wd; font-size: 1.05em; white-space: nowrap; }
@@ -1000,7 +1002,7 @@ class SwissMeteoDailyCard extends HTMLElement {
       .drops { grid-area: drops; width: 28px; height: 28px; justify-self: end; }
       .mm { grid-area: mm; text-align: right; }
       .mm .val { font-size: 1.15em; font-weight: 500; }
-      .mm .rng { font-size: 0.85em; color: var(--sm-dim); }
+      .mm .rng { white-space: nowrap; font-size: 0.85em; color: var(--sm-dim); }
       .extra { grid-area: extra; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9em; padding: 2px 0 0 calc(var(--wd, 3.4em) + 8px); color: var(--sm-dim); }
       .x { display: inline-flex; align-items: center; gap: 2px; }
       .x img { width: 26px; height: 26px; }

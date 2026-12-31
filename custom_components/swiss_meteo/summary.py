@@ -235,6 +235,27 @@ def _window(day: date, now: datetime) -> tuple[datetime, datetime]:
     return dt_util.as_utc(start), dt_util.as_utc(end)
 
 
+def _low_high(snap: ForecastSnapshot, day: date, now: datetime, start: datetime, end: datetime) -> tuple[float | None, float | None]:
+    """The low and high of the day, as the daily forecast shows them. For
+    today only as long as they are still ahead; what is over is no
+    forecast any more, then the remaining hours say it."""
+    low, high = daily_values(snap, "tre200pn").get(day), daily_values(snap, "tre200px").get(day)
+    hours = [(ts, v) for ts, v in snap.hourly.get("tre200h0") or [] if v is not None]
+    left = [v for ts, v in hours if start <= ts < end]
+    if not left:
+        return low, high
+    if day != dt_util.as_local(now).date():
+        return (min(left) if low is None else low), (max(left) if high is None else high)
+    midnight, next_midnight = dt_util.start_of_local_day(day), dt_util.start_of_local_day(day + timedelta(days=1))
+    whole = [(ts, v) for ts, v in hours if midnight <= ts < next_midnight]
+    coldest = min(whole, key=lambda x: x[1])[0]
+    warmest = max(whole, key=lambda x: x[1])[0]
+    return (
+        low if low is not None and coldest > start else min(left),
+        high if high is not None and warmest > start else max(left),
+    )
+
+
 def day_summary(snap: ForecastSnapshot, day: date, language: str) -> dict[str, Any] | None:
     """The sentence of a local day and what it stands on. Without the
     hourly forecast it is told from the day's symbol, high and low."""
@@ -249,8 +270,8 @@ def day_summary(snap: ForecastSnapshot, day: date, language: str) -> dict[str, A
         def values(param: str) -> list[float]:
             return [v for ts, v in snap.hourly.get(param) or [] if v is not None and start <= ts < end]
 
-        temps, gusts = values("tre200h0"), values("fu3010h1")
-        low, high = (min(temps), max(temps)) if temps else (None, None)
+        gusts = values("fu3010h1")
+        low, high = _low_high(snap, day, now, start, end)
         gust = max(gusts) if gusts else None
         amount = sum(values("rre150h0"))
     if spells:

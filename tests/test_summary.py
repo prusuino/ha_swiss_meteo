@@ -79,6 +79,20 @@ async def test_without_hours_the_daily_symbol_speaks(hass: HomeAssistant, swiss_
     assert day_summary(ForecastSnapshot(run=NOW), TOMORROW, "de") is None
 
 
+async def test_low_and_high_agree_with_the_daily_forecast(hass: HomeAssistant, swiss_now, freezer) -> None:
+    """The hourly means lie between the extremes of the day; the sentence
+    shows what the list of days shows, but nothing that is over."""
+    stamp = datetime(2026, 11, 9, tzinfo=dt_util.UTC)
+    snap = day_of("c" * 24)
+    snap.daily = {"tre200pn": [(stamp, 1.0)], "tre200px": [(stamp, 10.0)]}
+    snap.hourly["tre200h0"][4] = (snap.hourly["tre200h0"][4][0], 1.4)  # coldest at 04:00
+    assert day_summary(snap, TOMORROW, "de")["text"] == "Bewölkt. 1 bis 10 °C."
+    freezer.move_to(datetime(2026, 11, 9, 7, 30, tzinfo=dt_util.UTC))  # 08:30, the night is over, noon is not
+    assert day_summary(snap, TOMORROW, "de")["text"] == "Bewölkt. 2 bis 10 °C."
+    freezer.move_to(datetime(2026, 11, 9, 16, 30, tzinfo=dt_util.UTC))  # 17:30
+    assert day_summary(snap, TOMORROW, "de")["text"] == "Bewölkt. Um 2 °C."
+
+
 async def test_late_in_the_evening_until_midnight(hass: HomeAssistant, swiss_now, freezer) -> None:
     freezer.move_to(datetime(2026, 11, 9, 21, 30, tzinfo=dt_util.UTC))  # 22:30
     parts = day_summary(day_of("c" * 24), TOMORROW, "de")["parts"]
