@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.23.0 — 2026-12-31
 
 - **Watering needed knows the rain that has fallen.** The sensor used to look ahead only and asked for water on the day after a downpour. Now it reckons how much of the rain of the last weeks is still in the ground, from the rain and the evaporation MeteoSwiss measures at your station, and stays off as long as that lasts. The amount is the new attribute `rain_left_in_ground`. Needs a weather station in the entry; nothing more is downloaded.
 
