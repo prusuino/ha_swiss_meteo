@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.22.0 — 2026-12-31
 
 - **New: a finished weather page.** Create a dashboard, pick *Swiss Meteo*, done: today in a sentence, rain in the next hour, the days, the radar, where the sun is, all of Switzerland and the climate stripes, with a tab per place and in one to three columns, as the screen allows.
 - **New: rain in the next hour.** A card with the curve from the radar: when it begins, how strong it gets, when it ends. The sensor *Radar rain in* carries the same as attributes (`rain_begins`, `rain_ends`, `strongest_rate`), also for a person who is on the way.
@@ -8,6 +8,7 @@
 - **New: where is the sun?** A card with the nearest places and mountains with sun, now or on one of the coming days, on a map and as a list.
 - **Fixed: the hours of the forecast were told an hour late.** MeteoSwiss stamps the values of an hour with its end, and they were shown under that time: rain between 16:00 and 17:00 stood at 17:00. Hourly forecast, next rain, best window, laundry, mowing, frost, slippery conditions and the triggers now all mean the hour itself. If you moved an automation by an hour to make up for it, move it back.
 - With the forecast corrected by your own sensor, the learning starts anew after this update and is back after two days: it had compared each hour with the forecast of the hour before.
+- Fixed: the cards wrote "-0°" for a temperature just below zero, and on a phone the range of the precipitation in the daily list broke into two lines.
 
 ## 1.21.0 — 2026-12-31
 

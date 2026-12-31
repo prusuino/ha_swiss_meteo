@@ -80,7 +80,11 @@
 
 ## Screenshots
 
-The cards, here for Zürich. The main card in the Swiss Meteo palette, the glass look and the Home Assistant theme:
+The [weather page](https://github.com/prusuino/ha_swiss_meteo#the-weather-page), put together by itself, here for Zürich and Davos:
+
+![The weather page with the day in a sentence, rain in the next hour, the daily list, the radar, where the sun is, Switzerland and the climate stripes](docs/weather-page.png)
+
+The cards one by one, here for Zürich. The main card in the Swiss Meteo palette, the glass look and the Home Assistant theme:
 
 | Swiss Meteo palette | Glass | Home Assistant theme |
 |---|---|---|
@@ -580,7 +584,7 @@ size: normal        # or small, large, xl
 animated: true
 ```
 
-With a pollen station configured, the current values carry a **pollen chip**: the day's load class and the species behind it; a click opens the pollen-level sensor. `pollen_entity` names another pollen-level sensor, `show_pollen: false` drops the chip. With official warnings on, the main, forecast and sky cards show a **warning banner** per warning in force or announced (yellow, orange or red; a click opens the warning sensor); `show_warnings: false` drops it. The main card uses the dark blue Swiss Meteo palette by default (`theme: meteo`); every card takes `theme: ha` to follow your Home Assistant theme instead of the Swiss Meteo palette, `theme: glass` for the deep-blue glass look (glowing borders, values and days as tiles, blue temperature line), and `animated: false` for still icons. Seven more cards come with the same file; the daily list and the map follow the look of the MeteoSwiss website:
+With a pollen station configured, the current values carry a **pollen chip**: the day's load class and the species behind it; a click opens the pollen-level sensor. `pollen_entity` names another pollen-level sensor, `show_pollen: false` drops the chip. With official warnings on, the main, forecast and sky cards show a **warning banner** per warning in force or announced (yellow, orange or red; a click opens the warning sensor); `show_warnings: false` drops it. The main card uses the dark blue Swiss Meteo palette by default (`theme: meteo`); every card takes `theme: ha` to follow your Home Assistant theme instead of the Swiss Meteo palette, `theme: glass` for the deep-blue glass look (glowing borders, values and days as tiles, blue temperature line), and `animated: false` for still icons. Nine more cards come with the same file; the daily list and the map follow the look of the MeteoSwiss website:
 
 ### The weather page
 
@@ -711,6 +715,8 @@ What it reads, and only while a card is open: the three daily forecast files of 
 
 `custom:swiss-meteo-rain-card`: rain in the coming hour at your place in steps of five minutes, with a sentence above it: when it begins, how long it lasts. It needs the radar. The rain field is moved on along its measured motion; showers that form or fade within the hour are not foreseen, so it is an estimate, and the card says so.
 
+![Rain in the next hour as a curve in steps of five minutes](docs/card-rain.png)
+
 ```yaml
 type: custom:swiss-meteo-rain-card
 entity: weather.swiss_meteo_ab12    # or the "Radar rain in" sensor of a person
@@ -719,6 +725,8 @@ entity: weather.swiss_meteo_ab12    # or the "Radar rain in" sensor of a person
 ### Swiss Meteo – where is the sun
 
 `custom:swiss-meteo-sun-card`: the eight nearest places and mountains with sun, on a map and as a list with height, distance and temperature. *Now* is measured: a place counts when its station had at least seven minutes of sunshine in the last ten. The days come from the weather symbol of the day (sunny, mostly sunny or high clouds) of all 5800 forecast points.
+
+![The nearest places with sun tomorrow, on a map and as a list](docs/card-sun.png)
 
 ```yaml
 type: custom:swiss-meteo-sun-card
