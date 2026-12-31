@@ -175,7 +175,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "last_update_success": climate.last_update_success if climate else None,
             "fetched": climate.data.fetched.isoformat() if climate and climate.data else None,
             "normal_years": climate.data.normal_years if climate and climate.data else None,
-            "read": _read({k: v for k, v in vars(climate.data).items() if k not in ("fetched", "day", "yesterday_values", "normal_years", "first_year")}) if climate and climate.data else None,
+            "read": _read({k: v for k, v in vars(climate.data).items() if k not in ("fetched", "day", "soil", "yesterday_values", "normal_years", "first_year")}) if climate and climate.data else None,
         },
         "integration": USER_AGENT,
         "entry": {

@@ -20,7 +20,8 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from .const import ATTRIBUTION, ATTRIBUTION_WARNINGS, CONF_GUST_THRESHOLD, DEFAULT_GUST_THRESHOLD, DOMAIN
+from .climatology import ClimateCoordinator
+from .const import ATTRIBUTION, ATTRIBUTION_WARNINGS, CONF_GUST_THRESHOLD, DEFAULT_GUST_THRESHOLD, DOMAIN, PRECIP_COLUMN
 from .coordinator import EntryData, ForecastCoordinator, StationCoordinator
 from .derived import (
     COOL_NIGHT_MAX,
@@ -61,8 +62,10 @@ from .airing import COOLS_FROM, COOLS_MARGIN, DRIES_MARGIN, AiringEntity, Room, 
 from .device import device_info, entry_suffix, person_device_info, place_device_info, room_device_info
 from .follow import Follower, followers
 from .local import LocalCoordinator
+from .measured import MeasuredToday
 from .meteoalarm import ATTR_ACTIVE_TYPES, Place, WarningsCoordinator, WarningsData
 from .radar import RadarCoordinator
+from .soil import rain_left
 
 FROST_THRESHOLD = 0.0
 
@@ -76,7 +79,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     entities: list[BinarySensorEntity] = []
     if data.forecast.hourly_enabled:
         entities += [RainExpectedSensor(hass, entry, data.forecast), FrostTonightSensor(hass, entry, data.forecast), StrongWindExpectedSensor(hass, entry, data.forecast), SnowExpectedSensor(hass, entry, data.forecast)]
-        entities += [cls(hass, entry, data.forecast) for cls in (LaundryWeatherSensor, FrozenWindscreenSensor, SlipperySensor, CoolNightSensor, WateringNeededSensor)]
+        entities += [cls(hass, entry, data.forecast) for cls in (LaundryWeatherSensor, FrozenWindscreenSensor, SlipperySensor, CoolNightSensor)]
+        entities.append(WateringNeededSensor(hass, entry, data.forecast, data.climate, data.measured))
         entities.append(MowingWeatherSensor(hass, entry, data.forecast, data.precip or data.station))
     if data.local is not None:
         entities.append(LocalFrostTonightSensor(hass, entry, data.local))
@@ -656,12 +660,33 @@ class CoolNightSensor(_Base):
 
 
 class WateringNeededSensor(_Base):
-    """On when today reaches 20 °C or more and less than 2 mm of rain is
-    forecast for the next 48 hours. It looks ahead only: how much it rained
-    before is not known to it."""
+    """On when today reaches 20 °C or more and the rain still in the ground
+    and the rain forecast for the next 48 hours come to less than 2 mm.
+    Without a weather station it looks ahead only."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: ForecastCoordinator, climate: ClimateCoordinator | None, measured: MeasuredToday | None) -> None:
         super().__init__(hass, entry, coordinator, "watering_needed")
+        self._climate = climate
+        self._measured = measured
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self._climate is not None:
+            self.async_on_remove(self._climate.async_add_listener(self.async_write_ha_state))
+        if self._measured is not None:
+            self.async_on_remove(self._measured.async_add_listener(self.async_write_ha_state))
+
+    def _rain_today(self) -> float | None:
+        total = self._measured.total(PRECIP_COLUMN) if self._measured is not None else None
+        return round(total.value, 1) if total is not None else None
+
+    def _rain_left(self) -> float | None:
+        """Unknown until the station's days are read."""
+        climate = self._climate.data if self._climate is not None else None
+        if climate is None or not climate.soil:
+            return None
+        kept = self._measured.rain_of_days() if self._measured is not None else {}
+        return rain_left(climate.soil, kept, self._rain_today(), dt_util.now())
 
     @property
     def is_on(self) -> bool | None:
@@ -669,7 +694,7 @@ class WateringNeededSensor(_Base):
         if snap is None:
             return None
         rain, high = window_sum(snap.hourly.get("rre150h0"), WATERING_HOURS), todays_high(snap)
-        return rain is not None and high is not None and high >= WATERING_MIN_HIGH and rain < WATERING_MAX_RAIN
+        return rain is not None and high is not None and high >= WATERING_MIN_HIGH and rain + (self._rain_left() or 0.0) < WATERING_MAX_RAIN
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -679,6 +704,8 @@ class WateringNeededSensor(_Base):
             "max_rain_mm": WATERING_MAX_RAIN,
             "warm_day_from": WATERING_MIN_HIGH,
             "precipitation_next_48h": window_sum(snap.hourly.get("rre150h0"), WATERING_HOURS) if snap else None,
+            "precipitation_today": self._rain_today(),
+            "rain_left_in_ground": self._rain_left(),
             "today_high": todays_high(snap) if snap else None,
         }
 

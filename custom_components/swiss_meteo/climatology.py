@@ -30,7 +30,7 @@ import csv
 import io
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -44,6 +44,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import COLLECTION_STATIONS, CONF_STATION, DATA_BASE, DOMAIN, USER_AGENT
 from .ogd import OgdError, OgdUnavailable, _fetch, _float
+from .soil import SOIL_DAYS, SoilDay, evaporation_estimate
 from .traffic import Account, metered
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,8 +67,8 @@ _ARCHIVE_CHECK_BEHIND = timedelta(days=1)
 _YESTERDAY_MAX_DAYS = 2  # yesterday's row appears in the morning; an older one is not "yesterday"
 _TIMEOUT = aiohttp.ClientTimeout(total=30, sock_connect=10)
 
-MEAN, HIGH, LOW, RAIN, SUN, SNOW = "tre200d0", "tre200dx", "tre200dn", "rka150d0", "sre000d0", "htoautd0"
-_COLUMNS = (MEAN, HIGH, LOW, RAIN, SUN, SNOW)
+MEAN, HIGH, LOW, RAIN, SUN, SNOW, EVAPORATION = "tre200d0", "tre200dx", "tre200dn", "rka150d0", "sre000d0", "htoautd0", "erefaod0"
+_COLUMNS = (MEAN, HIGH, LOW, RAIN, SUN, SNOW, EVAPORATION)
 
 Days = dict[date, dict[str, float | None]]
 
@@ -219,6 +220,8 @@ class Climate:
     month_normal: float | None = None  # the normal of the same days
     month_precipitation: float | None = None
     month_precipitation_normal: float | None = None  # of the whole month
+    # rain and evaporation of the last weeks, for the water in the ground
+    soil: dict[date, SoilDay] = field(default_factory=dict)
 
 
 def assemble(table: dict[str, Any], recent: Days, today: date, now: datetime) -> Climate:
@@ -258,8 +261,14 @@ def assemble(table: dict[str, Any], recent: Days, today: date, now: datetime) ->
     normals = [(table["days"].get(f"{day.month:02d}-{day.day:02d}") or [None])[0] for day in so_far]
     month_normal = _mean([v for v in normals if v is not None]) if so_far and all(v is not None for v in normals) else None
     wet = [value for day in so_far if (value := recent[day][RAIN]) is not None]
+    soil = {
+        day: SoilDay(row[RAIN], row[EVAPORATION] if row[EVAPORATION] is not None else evaporation_estimate(day, row[HIGH], row[LOW]))
+        for day, row in recent.items()
+        if 0 < (today - day).days <= SOIL_DAYS
+    }
     return Climate(
         day=today,
+        soil=soil,
         month_days=len(so_far),
         month_mean=month_mean,
         month_normal=month_normal,

@@ -41,6 +41,12 @@ _LOGGER = logging.getLogger(__name__)
 ROW = timedelta(minutes=10)
 
 STORAGE_VERSION = 1
+
+# The rain of the last days, for the water in the ground. A day counts as
+# whole with 22 hours of rows (the day of the setup begins at 01:00, the
+# shortest day of the year has 23 hours).
+RAIN_DAYS = 30
+_WHOLE_DAY_ROWS = 132
 # The rows are written a while after a read, not at every one (Home
 # Assistant also writes what is pending when it stops).
 _SAVE_DELAY = 300
@@ -92,6 +98,10 @@ class MeasuredToday:
             self._sources[PRECIP_COLUMN] = precip
         # column -> row time -> value
         self._rows: dict[str, dict[datetime, float]] = {}
+        # the rain of today and yesterday by row time: the last row of a day
+        # comes after midnight; and per day its sum and the number of rows
+        self._rain_rows: dict[datetime, float] = {}
+        self._rain_days: dict[date, tuple[float, int]] = {}
 
     def source(self, column: str) -> StationCoordinator | None:
         """The coordinator of the station a column is measured by."""
@@ -110,6 +120,10 @@ class MeasuredToday:
         for column, rows in kept.items():
             # what a read of this session already brought stays
             self._rows[column] = {**rows, **self._rows.get(column, {})}
+        try:
+            self._load_rain(stored)
+        except Exception as err:  # noqa: BLE001 - the station file has the days as well
+            _LOGGER.debug("Stored rain of the last days not read: %s", err)
         for coordinator in set(self._sources.values()):
             self._fold(coordinator)
             self._entry.async_on_unload(coordinator.async_add_listener(self._updated(coordinator)))
@@ -131,11 +145,23 @@ class MeasuredToday:
             kept[column] = {when: value for when, value in times if row_day(when) == today}
         return kept
 
+    def _load_rain(self, stored: Any) -> None:
+        """Take over the rain of the last days, if it is of the same station."""
+        source = self._sources.get(PRECIP_COLUMN)
+        if source is None or not isinstance(stored, dict) or "rain_days" not in stored or stored["stations"].get(PRECIP_COLUMN) != source.station:
+            return
+        rows = {datetime.fromtimestamp(float(when), tz=UTC): float(value) for when, value in stored["rain_rows"]}
+        days = {date.fromisoformat(day): (float(total), int(count)) for day, total, count in stored["rain_days"]}
+        self._rain_rows, self._rain_days = {**rows, **self._rain_rows}, {**days, **self._rain_days}
+        self._sum_rain()
+
     def _to_store(self) -> dict[str, Any]:
         self._save_pending = False
         return {
             "stations": {column: source.station for column, source in self._sources.items()},
             "rows": {column: [[when.timestamp(), value] for when, value in sorted(rows.items())] for column, rows in self._rows.items()},
+            "rain_rows": [[when.timestamp(), value] for when, value in sorted(self._rain_rows.items())],
+            "rain_days": [[day.isoformat(), total, count] for day, (total, count) in sorted(self._rain_days.items())],
         }
 
     def _save_later(self) -> None:
@@ -168,6 +194,12 @@ class MeasuredToday:
             # a read that hands over its newest row only still counts
             rows = {reading.timestamp: reading.values, **reading.rows}
             columns = [column for column, source in self._sources.items() if source is coordinator]
+            if PRECIP_COLUMN in columns:
+                rain = {when: value for when, values in rows.items() if (value := values.get(PRECIP_COLUMN)) is not None}
+                if any(self._rain_rows.get(when) != value for when, value in rain.items() if (today - row_day(when)).days <= 1):
+                    self._rain_rows.update(rain)
+                    self._sum_rain()
+                    changed = True
             for when, values in rows.items():
                 if row_day(when) != today:
                     continue
@@ -181,6 +213,18 @@ class MeasuredToday:
                         changed = True
         if changed:
             self._save_later()
+
+    def _sum_rain(self) -> None:
+        """The sum of each day there are rows of; then what is old goes."""
+        today = dt_util.now().date()
+        by_day: dict[date, list[float]] = {}
+        for when, value in self._rain_rows.items():
+            by_day.setdefault(row_day(when), []).append(value)
+        for day, values in by_day.items():
+            if len(values) >= self._rain_days.get(day, (0.0, 0))[1]:
+                self._rain_days[day] = (round(sum(values), 1), len(values))
+        self._rain_rows = {when: value for when, value in self._rain_rows.items() if (today - row_day(when)).days <= 1}
+        self._rain_days = {day: kept for day, kept in self._rain_days.items() if (today - day).days <= RAIN_DAYS}
 
     def _updated(self, coordinator: StationCoordinator) -> CALLBACK_TYPE:
         @callback
@@ -244,3 +288,7 @@ class MeasuredToday:
             return None
         return Total(sum(value for _when, value in rows), rows[0][0] - ROW, len(rows))
 
+    def rain_of_days(self) -> dict[date, tuple[float, bool]]:
+        """The rain of the days before today, and whether each was seen whole."""
+        today = dt_util.now().date()
+        return {day: (total, rows >= _WHOLE_DAY_ROWS) for day, (total, rows) in self._rain_days.items() if day < today}

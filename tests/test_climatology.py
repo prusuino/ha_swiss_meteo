@@ -36,7 +36,7 @@ def figures(archive_body: bytes | None = None, recent_body: bytes | None = None,
 
 def test_rows_of_a_daily_file() -> None:
     days = parse_days(recent(row("not a date", 1.0), "broken"))
-    assert days[date(2026, 11, 7)] == {"tre200d0": 8.0, "tre200dx": 11.0, "tre200dn": 4.0, "rka150d0": 2.5, "sre000d0": 120.0, "htoautd0": 0.0}
+    assert days[date(2026, 11, 7)] == {"tre200d0": 8.0, "tre200dx": 11.0, "tre200dn": 4.0, "rka150d0": 2.5, "sre000d0": 120.0, "htoautd0": 0.0, "erefaod0": None}
     assert days[TODAY]["tre200d0"] is None
     assert len(days) == 5
 
@@ -357,7 +357,7 @@ async def test_a_table_of_the_previous_version_is_built_anew(hass: HomeAssistant
 
 def test_columns_a_station_does_not_have() -> None:
     days = parse_days(b"station_abbr;reference_timestamp;tre200d0\nSMA;07.11.2026 00:00;8.0\nSMA;08.11.2026 00:00\n")
-    assert days[date(2026, 11, 7)] == {"tre200d0": 8.0, "tre200dx": None, "tre200dn": None, "rka150d0": None, "sre000d0": None, "htoautd0": None}
+    assert days[date(2026, 11, 7)] == {"tre200d0": 8.0, "tre200dx": None, "tre200dn": None, "rka150d0": None, "sre000d0": None, "htoautd0": None, "erefaod0": None}
     assert days[date(2026, 11, 8)]["tre200d0"] is None
     assert parse_days(b"") == {} and parse_days(b"something;else\n1;2\n") == {}
 
