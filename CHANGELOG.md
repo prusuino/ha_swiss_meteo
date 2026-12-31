@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.21.0 — 2026-12-31
 
 - **New: the diffuse part of the solar radiation, hour by hour.** Direct sun comes from one direction, diffuse light from the whole sky; a facade or a north-facing roof lives mostly off the second. With both values an automation can judge each side of the house on its own, for shading for example. Every hour of the hourly forecast carries `diffuse_radiation` (W/m²) next to `global_radiation`, and the weather entity shows the running hour as an attribute. Only with the **extended hourly values** switched on; nothing more is downloaded.
 
