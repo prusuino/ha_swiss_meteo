@@ -12,6 +12,13 @@ Two files of the station are read whole:
 * The daily values of the current year (`…_d_recent.csv`, about 50 KB),
   read every three hours: yesterday's row appears there in the morning.
 
+In January the current year's file starts anew, weeks before the archive
+gains the year that has ended. So that the year is not lost in between
+(yesterday on New Year's Day, the records it set, its mean for the stripes,
+the rain of December for the water in the ground), the days read from the
+current file are kept in the stored table as well until the archive has
+them.
+
 The normal is the mean over the reference period 1991–2020 of all days
 within a week of the calendar day (15 days by 30 years), the usual way to
 get a smooth daily normal from daily values. A station that covers fewer
@@ -194,6 +201,53 @@ def build_table(days: Days) -> dict[str, Any]:
     }
 
 
+def carried_days(table: dict[str, Any]) -> Days:
+    """The days kept in the table from the current year's file (see the
+    module text). A table of an earlier version has none; an entry that
+    does not look like a day is left out."""
+    days: Days = {}
+    kept = table.get("carried")
+    for text, values in (kept.items() if isinstance(kept, dict) else ()):
+        try:
+            if len(values) != len(_COLUMNS):
+                continue
+            days[date.fromisoformat(text)] = {column: None if value is None else float(value) for column, value in zip(_COLUMNS, values, strict=True)}
+        except (TypeError, ValueError):
+            continue
+    return days
+
+
+def with_carried(table: dict[str, Any], recent: Days) -> Days:
+    """The current year's days together with those kept in the table; the
+    file counts, unless its row of a day is empty."""
+    days = carried_days(table)
+    for day, row in recent.items():
+        if day not in days or any(value is not None for value in row.values()):
+            days[day] = row
+    return days
+
+
+def carry(table: dict[str, Any], recent: Days, today: date) -> dict[str, list[float | None]]:
+    """The days to keep in the table: those with a value that the archive
+    does not hold yet, of this year and the last."""
+    through = date.fromisoformat(table["through"]) if table.get("through") else None
+    return {
+        day.isoformat(): [row.get(column) for column in _COLUMNS]
+        for day, row in sorted(with_carried(table, recent).items())
+        if (through is None or day > through) and today.year - 1 <= day.year <= today.year and any(value is not None for value in row.values())
+    }
+
+
+def carried_years(table: dict[str, Any], before: int) -> dict[int, float]:
+    """The mean of every complete year before `before` among the kept days:
+    the year that has ended and is not in the archive yet."""
+    per_year: dict[int, list[float]] = {}
+    for day, row in carried_days(table).items():
+        if day.year < before and (value := row.get(MEAN)) is not None:
+            per_year.setdefault(day.year, []).append(value)
+    return {year: round(sum(values) / len(values), 2) for year, values in sorted(per_year.items()) if len(values) >= YEAR_MIN_DAYS}
+
+
 @dataclass
 class Climate:
     """What the sensors show."""
@@ -225,10 +279,12 @@ class Climate:
 
 
 def assemble(table: dict[str, Any], recent: Days, today: date, now: datetime) -> Climate:
-    """Today's figures from the stored table and the current year's days."""
+    """Today's figures from the stored table and the current year's days
+    (with the days kept in the table across the new year)."""
+    recent = with_carried(table, recent)
     key = f"{today.month:02d}-{today.day:02d}"
     mean, high, low, years, rec_high, rec_high_year, rec_low, rec_low_year = table["days"].get(key) or [None] * 8
-    # this year's days can set a record too
+    # this year's days can set a record too, and so can last year's until the archive has them
     for when, row in recent.items():
         if (when.month, when.day) != (today.month, today.day):
             continue
@@ -309,9 +365,13 @@ class ClimateCoordinator(DataUpdateCoordinator[Climate]):
         """The yearly means for the climate stripes card, with the mean they
         are coloured against: that of 1961-1990 when the station covers at
         least twenty of those years, else that of all its years."""
-        if self._table is None or not self._table.get("years"):
+        if self._table is None:
             return None
-        years = {int(year): value for year, value in self._table["years"].items()}
+        # the year that has ended counts from the kept days until the archive has it
+        years = carried_years(self._table, dt_util.now().year)
+        years.update({int(year): value for year, value in (self._table.get("years") or {}).items()})
+        if not years:
+            return None
         inside = [value for year, value in years.items() if STRIPES_REFERENCE[0] <= year <= STRIPES_REFERENCE[1]]
         whole = len(inside) < STRIPES_REFERENCE_MIN_YEARS
         basis = list(years.values()) if whole else inside
@@ -367,6 +427,8 @@ class ClimateCoordinator(DataUpdateCoordinator[Climate]):
         fresh.update(station=self.station, stamp=stamp, checked=now.isoformat())
         if table is not None and table.get("found"):
             fresh["found"] = table["found"]
+        if table is not None and table.get("carried"):
+            fresh["carried"] = table["carried"]  # what the renewed archive holds now goes at the next look
         self._table = fresh
         self._store.async_delay_save(lambda: fresh, 60)
         return fresh
@@ -387,12 +449,17 @@ class ClimateCoordinator(DataUpdateCoordinator[Climate]):
             raise UpdateFailed(str(err), translation_domain=DOMAIN, translation_key="read_failed", translation_placeholders={"error": str(err)}) from err
         self._warned = False
         climate = assemble(table, recent, dt_util.now().date(), now)
-        self._remember(table, climate)
+        self._remember(table, climate, recent)
         return climate
 
-    def _remember(self, table: dict[str, Any], climate: Climate) -> None:
-        """Keep the season's first days: the current year's file starts anew
-        in January, weeks before the archive gains the autumn."""
+    def _remember(self, table: dict[str, Any], climate: Climate, recent: Days) -> None:
+        """Keep the season's first days and the days the archive does not
+        hold yet: the current year's file starts anew in January, weeks
+        before the archive gains the year that has ended."""
+        carried = carry(table, recent, climate.day)
+        if carried != (table.get("carried") or {}):
+            table["carried"] = carried
+            self._store.async_delay_save(lambda: table, 60)
         found = {
             "season": climate.day.year if climate.day.month >= SEASON_START_MONTH else climate.day.year - 1,
             "frost": climate.first_frost.isoformat() if climate.first_frost else None,

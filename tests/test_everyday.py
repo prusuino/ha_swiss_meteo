@@ -3,12 +3,13 @@ from the hourly forecast, and from the station what the air feels like and
 where the pressure is going."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 
 from custom_components.swiss_meteo.coordinator import StationCoordinator
+from custom_components.swiss_meteo.fog import judge
 from custom_components.swiss_meteo.derived import apparent_temperature, pressure_trend
 from custom_components.swiss_meteo.ogd import StationReading, async_fetch_station_reading, station_now_url
 
@@ -320,6 +321,53 @@ async def test_after_midnight_the_earlier_row_is_remembered(hass: HomeAssistant,
     with patch(READING, return_value=own):
         await coordinator.async_refresh()
     assert coordinator.data.earlier == {"pp0qffs0": 990.0}
+
+
+def station_file(*rows: tuple[str, float, float], rain: bool = True) -> bytes:
+    """The 10-minute file of a station: (time, rain, sunshine) per row."""
+    head = "station_abbr;reference_timestamp;tre200s0;sre000z0" + (";rre150z0" if rain else "")
+    lines = [f"SMA;{when};4.0;{sun}" + (f";{amount}" if rain else "") for when, amount, sun in rows]
+    return ("\n".join([head, *lines]) + "\n").encode("latin-1")
+
+
+async def test_after_midnight_the_rain_before_it_still_counts(hass: HomeAssistant, swiss_now, freezer) -> None:
+    coordinator = StationCoordinator(hass, make_entry(hass, {"station": "SMA"}))
+    evening = [("08.11.2026 20:40", 9.0, 0.0), ("08.11.2026 21:30", 1.2, 0.0), ("08.11.2026 23:20", 0.0, 10.0), ("08.11.2026 23:50", 0.3, 4.0)]
+    night = [("09.11.2026 00:00", 0.1, 3.0), ("09.11.2026 00:10", 0.0, 2.0)]
+    session = FakeSession({station_now_url("SMA"): station_file(*evening)})
+    with patch("custom_components.swiss_meteo.coordinator.async_get_clientsession", return_value=session):
+        freezer.move_to(datetime(2026, 11, 8, 23, 55, tzinfo=UTC))
+        await coordinator.async_refresh()
+        assert (coordinator.data.rain_3h, coordinator.data.sun_1h) == (1.5, 14.0)
+        # midnight UTC: the file starts anew, the rain and the sun of the evening are still of the last hours
+        session.routes[station_now_url("SMA")] = station_file(*night)
+        freezer.move_to(datetime(2026, 11, 9, 0, 15, tzinfo=UTC))
+        await coordinator.async_refresh()
+        assert coordinator.data.timestamp == datetime(2026, 11, 9, 0, 10, tzinfo=UTC)
+        assert (coordinator.data.rain_3h, coordinator.data.sun_1h) == (1.6, 19.0)
+        # the same file read again changes nothing
+        await coordinator.async_refresh()
+        assert (coordinator.data.rain_3h, coordinator.data.sun_1h) == (1.6, 19.0)
+        # with rain in the last hours, saturated air is not fog
+        damp = StationReading(abbr="SMA", timestamp=coordinator.data.timestamp, values={"ure200s0": 100.0, "rre150z0": 0.0}, rain_3h=coordinator.data.rain_3h, sun_1h=None)
+        assert judge(damp, 556.0, [], False, None, coordinator.data.timestamp).state == "none"
+        # three hours on the evening is out of reach and the file is enough
+        session.routes[station_now_url("SMA")] = station_file(*night, ("09.11.2026 02:50", 0.0, 0.0), ("09.11.2026 03:10", 0.0, 0.0))
+        freezer.move_to(datetime(2026, 11, 9, 3, 15, tzinfo=UTC))
+        await coordinator.async_refresh()
+        assert (coordinator.data.rain_3h, coordinator.data.sun_1h) == (0.0, 0.0)
+
+
+async def test_after_midnight_a_station_without_a_rain_gauge_has_no_rain(hass: HomeAssistant, swiss_now, freezer) -> None:
+    coordinator = StationCoordinator(hass, make_entry(hass, {"station": "SMA"}))
+    session = FakeSession({station_now_url("SMA"): station_file(("08.11.2026 23:50", 0.0, 4.0), rain=False)})
+    with patch("custom_components.swiss_meteo.coordinator.async_get_clientsession", return_value=session):
+        freezer.move_to(datetime(2026, 11, 8, 23, 55, tzinfo=UTC))
+        await coordinator.async_refresh()
+        session.routes[station_now_url("SMA")] = station_file(("09.11.2026 00:10", 0.0, 2.0), rain=False)
+        freezer.move_to(datetime(2026, 11, 9, 0, 15, tzinfo=UTC))
+        await coordinator.async_refresh()
+        assert (coordinator.data.rain_3h, coordinator.data.sun_1h) == (None, 6.0)
 
 
 # --- slippery ground ---------------------------------------------------------

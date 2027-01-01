@@ -1120,6 +1120,13 @@ class TrafficSensor(_Base[ForecastCoordinator]):
         return round(snap.bytes_today / 1_000_000, 3) if snap else None
 
     @property
+    def last_reset(self) -> datetime | None:
+        # the day the count is of: it starts anew with the first read after
+        # local midnight, and the statistics must not take that for a loss
+        snap = self.coordinator.data
+        return snap.traffic_day if snap else None
+
+    @property
     def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.coordinator.data
         if snap is None:

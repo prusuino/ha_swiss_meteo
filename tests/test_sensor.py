@@ -333,6 +333,29 @@ async def test_forecast_run_and_traffic(hass: HomeAssistant, setup_integration) 
     assert traffic["last_read_requests"] >= 1
 
 
+async def test_the_traffic_of_the_day_says_when_it_began(hass: HomeAssistant, setup_integration) -> None:
+    """A total that falls back to zero needs its `last_reset`, or the
+    statistics take the fall for a negative amount."""
+    entry = await setup_everything(hass, setup_integration)
+    traffic = attributes(hass, "traffic_today")
+    assert traffic["state_class"] == "total" and traffic["last_reset"] == "2026-11-08T00:00:00+01:00"
+    forecast = entry.runtime_data.forecast
+    forecast.async_update_listeners()
+    before = float(state(hass, "traffic_today"))
+    assert before > 0
+    # past midnight, until something is read the count is still yesterday's
+    # (here the count is made a day old instead of the clock a day later)
+    forecast.data.traffic_day -= timedelta(days=1)
+    forecast.async_update_listeners()
+    assert float(state(hass, "traffic_today")) == before
+    assert attributes(hass, "traffic_today")["last_reset"] == "2026-11-07T00:00:00+01:00"
+    # the first read of the new day starts the count anew
+    forecast._account(forecast.data, 1, 250_000)
+    forecast.async_update_listeners()
+    assert float(state(hass, "traffic_today")) == 0.25
+    assert attributes(hass, "traffic_today")["last_reset"] == "2026-11-08T00:00:00+01:00"
+
+
 # --- pollen ------------------------------------------------------------------
 
 

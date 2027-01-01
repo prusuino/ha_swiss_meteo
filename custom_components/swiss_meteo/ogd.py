@@ -300,7 +300,8 @@ def _parse_station_timestamp(value: str) -> datetime:
 
 def _recent(rows: list[dict[str, str]], newest: datetime, column: str, hours: int) -> float | None:
     """The sum of a 10-minute value over the rows of the `hours` hours up
-    to `newest` (the file starts at midnight UTC, so it may hold fewer).
+    to `newest` (the file starts at midnight UTC, so it may hold fewer;
+    the station's coordinator then adds the rows it read before midnight).
     None when the station has no such value."""
     amounts: list[float] = []
     for row in rows[-6 * hours:]:

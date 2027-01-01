@@ -327,6 +327,19 @@ async def test_a_restart_during_the_day_loses_nothing(hass: HomeAssistant, setup
     assert state(hass, "max_gust") == "41.5"
 
 
+async def test_after_a_restart_the_rain_of_the_last_hours_is_handed_back(hass: HomeAssistant, setup_integration, hass_storage, freezer) -> None:
+    """After midnight UTC the file no longer reaches three hours back; what
+    was kept of the rain and the sunshine fills the hours before it."""
+    before = {utc(7, 0): row(5.0, 7.0, 0.0, 9.0), utc(9, 50): row(5.0, 2.0, 10.0, 9.0), utc(10, 20): row(5.0, 0.5, 4.0, 9.0)}
+    entry = await setup_everything(hass, setup_integration, reading=reading(before))
+    freezer.move_to(NOW + timedelta(minutes=25))
+    # the file that is read after the restart begins later
+    await restart(hass, entry, {utc(10, 40): row(5.0, 0.0, 3.0, 9.0), utc(10, 50): row(5.0, 0.1, 2.0, 9.0)})
+    station = entry.runtime_data.station.data
+    assert station.timestamp == utc(10, 50)
+    assert (station.rain_3h, station.sun_1h) == (2.6, 9.0)
+
+
 async def test_the_rows_are_written_a_while_after_a_read(hass: HomeAssistant, setup_integration, hass_storage, freezer) -> None:
     await setup_everything(hass, setup_integration, reading=reading(MORNING))
     assert STORE_KEY not in hass_storage

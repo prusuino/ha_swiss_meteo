@@ -4,6 +4,7 @@ across a restart."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -78,6 +79,49 @@ def test_summary_needs_every_hour_of_the_window() -> None:
     # an hour without a temperature
     snap.hourly["tre200h0"][2] = (RUN + timedelta(hours=2), None)
     assert window_summary(snap, RUN, RUN + timedelta(hours=4)) is None
+
+
+def test_a_window_takes_the_hours_it_begins_and_ends_in() -> None:
+    snap = snapshot()  # hour n has n degrees
+
+    def span(start: timedelta, end: timedelta) -> tuple[float, float] | None:
+        summary = window_summary(snap, RUN + start, RUN + end)
+        return (summary["temperature_min"], summary["temperature_max"]) if summary else None
+
+    # begins half past: the hour it begins in counts
+    assert span(timedelta(hours=1, minutes=30), timedelta(hours=5)) == (1.0, 4.0)
+    # ends half past: the hour it ends in counts
+    assert span(timedelta(hours=1), timedelta(hours=4, minutes=30)) == (1.0, 4.0)
+    assert span(timedelta(hours=1, minutes=30), timedelta(hours=4, minutes=30)) == (1.0, 4.0)
+    assert span(timedelta(hours=1, minutes=59, seconds=59), timedelta(hours=2, minutes=0, seconds=1)) == (1.0, 2.0)
+    # shorter than an hour
+    assert span(timedelta(hours=2, minutes=10), timedelta(hours=2, minutes=40)) == (2.0, 2.0)
+    # every hour is still needed: the one it begins in, the one it ends in
+    assert span(timedelta(minutes=-30), timedelta(hours=2)) is None
+    assert span(timedelta(hours=6, minutes=30), timedelta(hours=8, minutes=1)) is None
+    assert span(timedelta(hours=6, minutes=30), timedelta(hours=8)) == (6.0, 7.0)
+    snap.hourly["tre200h0"][1] = (RUN + timedelta(hours=1), None)
+    assert span(timedelta(hours=1, minutes=30), timedelta(hours=5)) is None
+
+
+def test_a_window_across_midnight_and_a_change_of_the_clock() -> None:
+    zurich = ZoneInfo("Europe/Zurich")
+
+    def run_from(first: datetime) -> ForecastSnapshot:
+        return ForecastSnapshot(run=first, hourly={"tre200h0": [(first + timedelta(hours=i), float(i)) for i in range(24)]})
+
+    # an ordinary night: 22:30 to 02:15, the hours of 22, 23, 0, 1 and 2 o'clock
+    snap = run_from(datetime(2026, 11, 8, 12, 0, tzinfo=UTC))
+    summary = window_summary(snap, datetime(2026, 11, 8, 22, 30, tzinfo=zurich), datetime(2026, 11, 9, 2, 15, tzinfo=zurich))
+    assert (summary["temperature_min"], summary["temperature_max"]) == (9.0, 13.0)
+    # the night the clock goes back (25 hours): 22:30 to 04:00 is six and a half hours
+    snap = run_from(datetime(2026, 10, 24, 12, 0, tzinfo=UTC))
+    summary = window_summary(snap, datetime(2026, 10, 24, 22, 30, tzinfo=zurich), datetime(2026, 10, 25, 4, 0, tzinfo=zurich))
+    assert (summary["temperature_min"], summary["temperature_max"]) == (8.0, 14.0)
+    # the night it goes forward (23 hours): 23:30 to 05:00 is four and a half
+    snap = run_from(datetime(2027, 3, 27, 12, 0, tzinfo=UTC))
+    summary = window_summary(snap, datetime(2027, 3, 27, 23, 30, tzinfo=zurich), datetime(2027, 3, 28, 5, 0, tzinfo=zurich))
+    assert (summary["temperature_min"], summary["temperature_max"]) == (10.0, 14.0)
     # temperatures alone are enough; what is not in the run is left open
     assert window_summary(snapshot(), RUN, RUN + timedelta(minutes=90)) == {
         "precipitation": None, "precipitation_probability": None, "temperature_max": 1.0, "temperature_min": 0.0,
@@ -166,6 +210,17 @@ async def test_a_new_run_changes_the_window(hass: HomeAssistant, setup_integrati
     new_run(hass, entry, rre150h0=0.0)
     await hass.async_block_till_done()
     assert event(hass).attributes["event_type"] == "rain_cleared" and event(hass).attributes["precipitation_before"] == 2.0
+
+
+async def test_a_window_that_begins_within_an_hour(hass: HomeAssistant, setup_integration) -> None:
+    entry = await setup_integration()
+    answer = await call(hass, "watch_window", name="Evening", start="2026-11-09 17:30:00", end="2026-11-09 22:00:00")
+    # the hours of 17 to 21 o'clock: five of them
+    assert answer == {"name": "Evening", "start": "2026-11-09T17:30:00+01:00", "end": "2026-11-09T22:00:00+01:00", "covered": True, **CALM, "sunshine_hours": 2.5}
+    new_run(hass, entry, rre150h0=0.5)
+    await hass.async_block_till_done()
+    fired = event(hass)
+    assert fired.attributes["event_type"] == "rain_expected" and fired.attributes["precipitation"] == 2.5
 
 
 async def test_a_slow_drift_is_noticed(hass: HomeAssistant, setup_integration) -> None:

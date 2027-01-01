@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, UTC
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -41,6 +41,7 @@ from .const import (
     DOMAIN,
     EXTENDED_PARAMS,
     HOURLY_PARAMS,
+    PRECIP_COLUMN,
     STATION_INTERVAL_MINUTES,
 )
 from .issues import IssueReporter
@@ -49,6 +50,7 @@ from .ogd import (
     ForecastData,
     OgdError,
     OgdUnavailable,
+    SUNSHINE_COLUMN,
     StationReading,
     async_catalogue_latest_run,
     async_fetch_forecast,
@@ -74,6 +76,9 @@ _LOGGER = logging.getLogger(__name__)
 Series = list[tuple[datetime, float | None]]
 
 _CHECK_INTERVAL = timedelta(minutes=15)
+# A station row stands for ten minutes; the sums of the last hours reach three hours back.
+_ROW = timedelta(minutes=10)
+_SUM_HOURS = timedelta(hours=3)
 _DAILY_MAX_AGE = timedelta(hours=3)
 _STATION_MAX_AGE = timedelta(minutes=45)
 
@@ -451,6 +456,7 @@ class StationCoordinator(DataUpdateCoordinator[StationReading]):
         self.issues = IssueReporter(hass, entry.entry_id)
         self._account = account  # the entry's traffic counter
         self._seen: dict[datetime, dict[str, float | None]] = {}  # the rows of the last hours
+        self._rows: dict[datetime, dict[str, float | None]] = {}  # the rain and sunshine of the last hours, by row
 
     async def _async_read(self) -> StationReading:
         return await async_fetch_station_reading(async_get_clientsession(self.hass), self.station)
@@ -471,7 +477,35 @@ class StationCoordinator(DataUpdateCoordinator[StationReading]):
         self._seen = {ts: row for ts, row in self._seen.items() if reading.timestamp - ts <= timedelta(hours=3)}
         if reading.earlier is None:
             reading.earlier = self._seen.get(reading.timestamp - timedelta(hours=3))
+        self._bridge(reading)
         return reading
+
+    def _bridge(self, reading: StationReading) -> None:
+        """The rain of the last three hours and the sunshine of the last
+        hour across midnight UTC: while the file does not reach that far
+        back, the rows read before it began anew are counted with it."""
+        for when, row in reading.rows.items():
+            self._rows[when] = {**self._rows.get(when, {}), **row}
+        self._rows = {when: row for when, row in self._rows.items() if timedelta(0) <= reading.timestamp - when <= _SUM_HOURS}
+        if not reading.rows:
+            return
+        first = min(reading.rows)
+        for attribute, column, hours in (("rain_3h", PRECIP_COLUMN, 3), ("sun_1h", SUNSHINE_COLUMN, 1)):
+            start = reading.timestamp - timedelta(hours=hours)
+            if first - _ROW <= start:
+                continue  # the file holds the whole stretch
+            amounts = {when: value for when, row in self._rows.items() if when > start and (value := row.get(column)) is not None}
+            if any(when < first for when in amounts):
+                setattr(reading, attribute, round(sum(amounts.values()), 1))
+
+    @callback
+    def async_remember_rows(self, rows: dict[datetime, dict[str, float | None]]) -> None:
+        """Take rows that were kept across a restart (the day's figures
+        keep them); what was read in this session stays as it is."""
+        for when, row in rows.items():
+            self._rows[when] = {**row, **self._rows.get(when, {})}
+        if self.data is not None:
+            self._bridge(self.data)
 
     @property
     def fresh(self) -> bool:

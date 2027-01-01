@@ -22,7 +22,7 @@
  * Served by the integration at /swiss_meteo_files/swiss-meteo-card.js.
  */
 
-const CARD_VERSION = "1.23.0";
+const CARD_VERSION = "1.23.1";
 const ICON_BASE = "/swiss_meteo_files/icons/";
 
 const LABELS = {

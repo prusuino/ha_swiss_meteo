@@ -3,6 +3,7 @@ records, yesterday against its normal, the first frost and snow of the
 season — and how sparingly the large archive is read."""
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
@@ -14,13 +15,16 @@ from custom_components.swiss_meteo.climatology import (
     archive_url,
     assemble,
     build_table,
+    carried_days,
+    carried_years,
+    carry,
     climate_store,
     parse_days,
     recent_url,
     season_first,
 )
 
-from .climate_files import archive, climate_routes, recent, row
+from .climate_files import HEADER, archive, climate_routes, recent, row
 from .conftest import ENTRY_ID, NOW, make_entry
 from .fakes import FakeResponse, FakeSession
 from .feeds import entity, setup_everything
@@ -416,3 +420,113 @@ async def test_renewed_archive_that_cannot_be_read_keeps_the_table(hass: HomeAss
         await coordinator.async_refresh()
     assert coordinator.last_update_success is True
     assert coordinator.data.day == date(2026, 12, 9)
+
+
+# --- the year that has ended, until the archive has it -----------------------------
+
+
+def year_file(year: int, through: date, mean: float, *extra: str) -> bytes:
+    """A daily file with every day of `year` up to `through`."""
+    rows, day = [HEADER], date(year, 1, 1)
+    while day <= through:
+        rows.append(row(day.strftime("%d.%m.%Y"), mean, mean + 4, mean - 4, 1.0, 0, 60))
+        day += timedelta(days=1)
+    return "\n".join([*rows, *extra, ""]).encode("latin-1")
+
+
+NEW_YEAR = date(2027, 1, 1)
+# what the current year's file holds on New Year's Day: a row without values
+NEW_FILE = "\n".join([HEADER, row("01.01.2027"), ""]).encode("latin-1")
+# 2026 whole, with a mild New Year's Day and a cold New Year's Eve
+LAST_YEAR = year_file(2026, date(2026, 12, 31), 9.0, row("01.01.2026", 12.0, 19.5, 8.0, 0, 0, 0), row("31.12.2026", 4.0, 6.0, -7.5, 2.0, 0, 30))
+
+
+def test_the_year_that_has_ended_is_kept_until_the_archive_has_it() -> None:
+    # the archive ends in 2020 and knows a normal for New Year's Eve
+    table = build_table(parse_days(archive(1991, 2020, *[row(f"31.12.{year}", 1.0, 3.0, -1.0) for year in range(1991, 2021)])))
+    new_file = parse_days(NEW_FILE)
+    # a table without kept days (one stored by an earlier version) still gives the figures
+    without = assemble(table, new_file, NEW_YEAR, NOW)
+    assert without.normal_mean == 1.0
+    assert (without.yesterday, without.anomaly, without.record_high, without.soil) == (None, None, None, {})
+
+    table["carried"] = carry(table, parse_days(LAST_YEAR), date(2026, 12, 31))
+    assert len(table["carried"]) == 365 and table["carried"]["2026-12-31"] == [4.0, 6.0, -7.5, 2.0, 30.0, 0.0, None]
+    table = json.loads(json.dumps(table))  # as it comes back from the storage
+    climate = assemble(table, new_file, NEW_YEAR, NOW)
+    assert climate.yesterday == date(2026, 12, 31) and climate.yesterday_values["tre200dn"] == -7.5
+    assert climate.anomaly == 3.0
+    assert (climate.record_high, climate.record_high_year) == (19.5, 2026)
+    assert (climate.record_low, climate.record_low_year) == (8.0, 2026)
+    assert len(climate.soil) == 30 and climate.soil[date(2026, 12, 31)].rain == 2.0
+    assert (climate.month_days, climate.month_mean) == (0, None)  # January has not begun to be measured
+    # the year counts for the stripes once it is over
+    assert carried_years(table, 2026) == {}
+    assert carried_years(table, 2027) == {2026: 8.99}
+    # what the current file brings is added, what is kept stays
+    january = parse_days("\n".join([HEADER, row("01.01.2027", 2.0, 5.0, 0.0, 0, 0, 0), row("02.01.2027"), ""]).encode("latin-1"))
+    kept = carry(table, january, date(2027, 1, 2))
+    assert len(kept) == 366 and kept["2027-01-01"][0] == 2.0 and "2027-01-02" not in kept
+    # once the archive holds the year, its days go; two years back nothing is kept
+    assert list(carry({**table, "through": "2026-12-31"}, january, date(2027, 1, 2))) == ["2027-01-01"]
+    assert list(carry(table, january, date(2028, 1, 1))) == ["2027-01-01"]
+
+
+def test_kept_days_that_do_not_look_like_days_are_left_out() -> None:
+    table = {"carried": {"some day": [1, 2, 3, 4, 5, 6, 7], "2026-12-29": "cold", "2026-12-30": [1, 2, 3], "2026-12-31": [4.0, 6, None, "2.0", None, None, None], "2027-01-01": 5}}
+    assert carried_days(table) == {date(2026, 12, 31): {"tre200d0": 4.0, "tre200dx": 6.0, "tre200dn": None, "rka150d0": 2.0, "sre000d0": None, "htoautd0": None, "erefaod0": None}}
+    assert carried_days({"carried": ["2026-12-31"]}) == {} and carried_days({}) == {}
+
+
+async def test_last_year_survives_the_new_year(hass: HomeAssistant, swiss_now, freezer, hass_storage) -> None:
+    key = f"swiss_meteo.climate_{ENTRY_ID}"
+    freezer.move_to(datetime(2026, 12, 31, 12, 0, tzinfo=UTC))
+    # the table as an earlier version stored it: without kept days
+    stored = build_table(parse_days(archive()))
+    stored.update(station="SMA", stamp="old", checked=datetime(2026, 12, 31, 11, 0, tzinfo=UTC).isoformat())
+    hass_storage[key] = {"version": 1, "minor_version": 1, "key": key, "data": stored}
+    current = year_file(2026, date(2026, 12, 30), 9.0, row("01.01.2026", 12.0, 19.5, 8.0, 0, 0, 0), row("31.12.2026"))
+    archive_now = {"stamp": "old", "body": archive()}
+
+    def served(method: str, _url: str, _headers: dict) -> FakeResponse:
+        if method == "HEAD":
+            return FakeResponse(200, headers={"Last-Modified": archive_now["stamp"]})
+        return FakeResponse(200, archive_now["body"])
+
+    session = FakeSession({archive_url("SMA"): served, recent_url("SMA"): current})
+    with patch(SESSION, return_value=session):
+        entry = make_entry(hass, {"station": "SMA"})
+        coordinator = ClimateCoordinator(hass, entry)
+        await coordinator.async_refresh()
+        assert session.urls("GET") == [recent_url("SMA")]  # the stored table is taken as it is
+        assert coordinator.data.yesterday == date(2026, 12, 30)
+        assert coordinator.stripes() is None  # the year is not over
+
+        # New Year's Day: the current file starts anew, the archive still ends long before
+        freezer.move_to(datetime(2027, 1, 1, 12, 0, tzinfo=UTC))
+        session.routes[recent_url("SMA")] = NEW_FILE
+        await coordinator.async_refresh()
+        assert coordinator.data.yesterday == date(2026, 12, 30)  # the newest day there is, as on any morning
+        assert coordinator.data.yesterday_values["tre200d0"] == 9.0
+        assert (coordinator.data.record_high, coordinator.data.record_high_year) == (19.5, 2026)
+        assert len(coordinator.data.soil) == 29
+        assert coordinator.stripes()["years"] == [{"year": 2026, "mean": 9.01}]
+
+        # the kept days are written, and a restart finds them
+        freezer.tick(timedelta(minutes=2))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert len(hass_storage[key]["data"]["carried"]) == 364
+        again = ClimateCoordinator(hass, entry)
+        await again.async_refresh()
+        assert (again.data.record_high, again.data.record_high_year) == (19.5, 2026)
+        assert again.stripes()["years"] == [{"year": 2026, "mean": 9.01}]
+
+        # February: the archive has gained the year; its own figures count and the kept days of it go
+        freezer.move_to(datetime(2027, 2, 10, 12, 0, tzinfo=UTC))
+        archive_now.update(stamp="new", body=archive(1991, 2020, *year_file(2026, date(2026, 12, 31), 9.5).decode("latin-1").splitlines()[1:]))
+        session.routes[recent_url("SMA")] = year_file(2027, date(2027, 2, 9), 1.0)
+        await coordinator.async_refresh()
+        assert coordinator.stripes()["years"] == [{"year": 2026, "mean": 9.5}]
+        assert len(coordinator._table["carried"]) == 40 and min(coordinator._table["carried"]) == "2027-01-01"
+        assert coordinator.data.yesterday == date(2027, 2, 9)

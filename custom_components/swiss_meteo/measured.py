@@ -33,7 +33,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, PRECIP_COLUMN
 from .coordinator import PrecipCoordinator, StationCoordinator
-from .ogd import DAY_COLUMNS
+from .ogd import DAY_COLUMNS, SUNSHINE_COLUMN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -124,10 +124,20 @@ class MeasuredToday:
             self._load_rain(stored)
         except Exception as err:  # noqa: BLE001 - the station file has the days as well
             _LOGGER.debug("Stored rain of the last days not read: %s", err)
+        self._hand_back()
         for coordinator in set(self._sources.values()):
             self._fold(coordinator)
             self._entry.async_on_unload(coordinator.async_add_listener(self._updated(coordinator)))
         self._entry.async_on_unload(async_track_time_change(self.hass, self._new_day, hour=0, minute=0, second=0))
+
+    def _hand_back(self) -> None:
+        """Give the stations the rain and the sunshine kept from before the
+        restart: their sums of the last hours reach back across midnight
+        UTC, where the file that is read has only just begun anew."""
+        for column, rows in ((PRECIP_COLUMN, self._rain_rows), (SUNSHINE_COLUMN, self._rows.get(SUNSHINE_COLUMN, {}))):
+            source = self._sources.get(column)
+            if source is not None and rows:
+                source.async_remember_rows({when: {column: value} for when, value in rows.items()})
 
     def _rows_in(self, stored: dict[str, Any]) -> dict[str, dict[datetime, float]]:
         """The stored rows that are of today and of the stations in use;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.23.1 — 2027-01-01
+
+- **Fixed: a watched window that does not begin on the full hour.** A window such as 17:30 to 22:00 never counted as covered by the forecast, so it had no summary and the event *Forecast changed* never came. The hour the window begins in now counts.
+- **Fixed: fog reported after evening rain.** Between 01:00 and 04:00 the rain of the hours before midnight UTC was not counted, so wet air after rain could be taken for fog and *Fog formed* fired. Rain and sunshine of the last hours are now carried across midnight, also after a restart.
+- **Climate figures across the turn of the year.** In January MeteoSwiss starts the file of the current year anew before the archive has the year that ended; yesterday's temperature, the records of that year and its stripe were missing until then. The days read are now kept until the archive has them. This works from the next turn of the year; the figures of 2026 return when MeteoSwiss completes the archive.
+- Fixed: when the radar pictures of the MeteoSwiss website come in an unexpected form, the radar card falls back to the estimate, as described, and no longer shows an error.
+- Fixed: the diagnostic sensor of the day's data traffic now states since when it counts (`last_reset`), so the statistics no longer book the daily return to zero as a negative amount.
+
 ## 1.23.0 — 2026-12-31
 
 - **Watering needed knows the rain that has fallen.** The sensor used to look ahead only and asked for water on the day after a downpour. Now it reckons how much of the rain of the last weeks is still in the ground, from the rain and the evaporation MeteoSwiss measures at your station, and stays off as long as that lasts. The amount is the new attribute `rain_left_in_ground`. Needs a weather station in the entry; nothing more is downloaded.

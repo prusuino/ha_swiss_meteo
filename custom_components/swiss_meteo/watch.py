@@ -72,7 +72,11 @@ def _within(series: Series | None, start: datetime, end: datetime) -> list[float
 def window_summary(snap: ForecastSnapshot, start: datetime, end: datetime) -> Summary | None:
     """What the run says about a window; None unless every hour of it has a
     temperature (a window further ahead than the run reaches, or one that
-    has begun)."""
+    has begun). The hours are told by their start, so a window that begins
+    within an hour takes that hour with it; counted in UTC, a day with 23
+    or 25 hours is as long as it is."""
+    start, end = dt_util.as_utc(start), dt_util.as_utc(end)
+    start = start.replace(minute=0, second=0, microsecond=0)
     temperatures = _within(snap.hourly.get("tre200h0"), start, end)
     if len(temperatures) < math.ceil((end - start) / timedelta(hours=1)):
         return None

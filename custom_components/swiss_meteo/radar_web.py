@@ -74,6 +74,10 @@ class WebRadarError(Exception):
     """The website's files could not be read or do not look as expected."""
 
 
+# What reading a JSON file of another shape than expected raises.
+_SHAPE_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError, OSError)
+
+
 def steps(minutes: int) -> list[int]:
     """The lead times offered, in minutes: every five minutes for two hours,
     every ten up to six hours, every half hour after that."""
@@ -243,16 +247,18 @@ class WebRadar:
             raise WebRadarError("no animation version")
         self._versions = versions
         data = await self._json(MANIFEST_URL.format(version=version))
+        # a file that parses but looks different (a picture that is no
+        # mapping, a time that is none) is a file that could not be read
         try:
             pictures = data["map_images"][0]["pictures"]
             manifest = _Manifest(read=now, legend=legend_rates(data["legend"]))
-        except (KeyError, IndexError, TypeError) as err:
+            for pic in pictures:
+                if pic.get("data_type") == "forecast" and str(pic.get("radar_url", "")).startswith("/product/output/inca/"):
+                    manifest.forecast[datetime.fromtimestamp(int(pic["timestamp"]), UTC)] = pic
+        except _SHAPE_ERRORS as err:
             raise WebRadarError("manifest not as expected") from err
         if not manifest.legend:
             raise WebRadarError("manifest without legend")
-        for pic in pictures:
-            if pic.get("data_type") == "forecast" and str(pic.get("radar_url", "")).startswith("/product/output/inca/"):
-                manifest.forecast[datetime.fromtimestamp(int(pic["timestamp"]), UTC)] = pic
         self._manifest = manifest
         return manifest
 
@@ -318,8 +324,8 @@ class WebRadar:
                 try:
                     async with gate:
                         kept = await self._read_frame(hass, ts, pic, manifest.legend, with_types)
-                except (aiohttp.ClientError, TimeoutError, WebRadarError, KeyError, ValueError, TypeError, IndexError) as err:
-                    self.failed = str(err)
+                except (aiohttp.ClientError, TimeoutError, WebRadarError, *_SHAPE_ERRORS) as err:
+                    self.failed = str(err) or type(err).__name__
                     _LOGGER.debug("Website radar frame %s not read: %s", ts, err)
                     if kept is None:
                         return None
@@ -341,7 +347,10 @@ class WebRadar:
             return self._lightning[1]
         try:
             if not self._versions.get("lightning"):
-                self._versions = await self._json(VERSIONS_URL)
+                versions = await self._json(VERSIONS_URL)
+                if not isinstance(versions, dict):
+                    raise WebRadarError("versions not as expected")
+                self._versions = versions
             data = await self._json(LIGHTNING_URL.format(version=self._versions["lightning"]))
         except (aiohttp.ClientError, TimeoutError, WebRadarError, KeyError) as err:
             _LOGGER.debug("Website lightning not read: %s", err)
@@ -350,7 +359,7 @@ class WebRadar:
         for key, strikes in (data.items() if isinstance(data, dict) else ()):
             try:
                 ts = datetime.fromtimestamp(int(key), UTC)
-            except (ValueError, OSError):
+            except (ValueError, OSError, OverflowError):
                 continue
             for strike in strikes if isinstance(strikes, list) else ():
                 try:

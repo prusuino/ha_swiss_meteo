@@ -3,6 +3,8 @@ legend, and that nothing of it runs unless the entry asks for it."""
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -11,8 +13,9 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.swiss_meteo.const import CONF_RADAR_WEB
-from custom_components.swiss_meteo.radar_web import contour, fill, legend_rates, rate_of, steps
+from custom_components.swiss_meteo.radar_web import LIGHTNING_URL, MANIFEST_URL, VERSIONS_URL, WEB_BASE, WebRadar, contour, fill, legend_rates, rate_of, steps
 
+from .fakes import FakeSession
 from .feeds import setup_everything
 
 # A grid with one cell per unit: column = i / 2, row = 640 - j / 2.
@@ -120,3 +123,76 @@ async def test_how_far_the_card_wants_the_website_forecast(hass: HomeAssistant, 
     await radar.async_frames_for_card(forecast_minutes=30)
     await radar.async_frames_for_card(forecast_minutes=0)
     assert asked == [60, 30]
+
+
+# --- files of the website that parse but look different ------------------------
+
+NEWEST = datetime(2026, 11, 8, 10, 0, tzinfo=UTC)
+VERSIONS = {"precipitation/animation": "v1", "lightning": "v2"}
+FRAME_URL = "/product/output/inca/frame_1.json"
+FRAME = {"coords": COORDS, "areas": [{"color": "#058C2D", "shapes": [[diamond(3)]]}]}
+
+
+def picture(minutes: int = 5, **changes: Any) -> dict[str, Any]:
+    stamp = int((NEWEST + timedelta(minutes=minutes)).timestamp())
+    return {"data_type": "forecast", "radar_url": FRAME_URL, "timestamp": stamp, **changes}
+
+
+def website(manifest: Any, versions: Any = VERSIONS, frame: Any = FRAME, lightning: Any = None) -> WebRadar:
+    routes = {
+        VERSIONS_URL: json.dumps(versions).encode(),
+        MANIFEST_URL.format(version="v1"): json.dumps(manifest).encode(),
+        WEB_BASE + FRAME_URL: json.dumps(frame).encode(),
+        LIGHTNING_URL.format(version="v2"): json.dumps(lightning).encode(),
+    }
+    return WebRadar(FakeSession(routes), 600, 0, 40, lambda rate: 3)
+
+
+async def test_website_forecast_as_expected(hass: HomeAssistant) -> None:
+    web = website({"legend": LEGEND, "map_images": [{"pictures": [picture(), picture(10, data_type="measurement")]}]})
+    frames = await web.async_forecast(hass, NEWEST, 60, False)
+    assert [(lead, frame.ts) for lead, frame in frames] == [(5, NEWEST + timedelta(minutes=5))]
+    assert any(frames[0][1].pixels) and web.failed is None
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        {"legend": LEGEND, "map_images": [{"pictures": ["a picture"]}]},
+        {"legend": LEGEND, "map_images": [{"pictures": [picture(timestamp=None)]}]},
+        {"legend": LEGEND, "map_images": [{"pictures": [picture(timestamp="soon")]}]},
+        {"legend": LEGEND, "map_images": [{"pictures": [{"data_type": "forecast", "radar_url": FRAME_URL}]}]},
+        {"legend": LEGEND, "map_images": [{"pictures": [picture(timestamp=10**30)]}]},
+        {"legend": LEGEND, "map_images": [{"pictures": 5}]},
+        {"legend": ["a band"], "map_images": [{"pictures": [picture()]}]},
+        {"legend": "none", "map_images": [{"pictures": [picture()]}]},
+        {"legend": LEGEND, "map_images": {"pictures": [picture()]}},
+        ["not", "a", "manifest"],
+    ],
+)
+async def test_a_manifest_of_another_shape_leaves_the_estimate(hass: HomeAssistant, manifest: Any) -> None:
+    web = website(manifest)
+    assert await web.async_forecast(hass, NEWEST, 60, False) == []
+    assert web.failed == "manifest not as expected"
+
+
+@pytest.mark.parametrize("frame", [{"coords": COORDS, "areas": ["an area"]}, {"coords": COORDS, "areas": [{"color": "#058C2D", "shapes": [["a contour"]]}]}, ["a frame"]])
+async def test_a_frame_of_another_shape_is_left_out(hass: HomeAssistant, frame: Any) -> None:
+    web = website({"legend": LEGEND, "map_images": [{"pictures": [picture()]}]}, frame=frame)
+    assert await web.async_forecast(hass, NEWEST, 60, False) == []
+    assert web.failed
+
+
+@pytest.mark.parametrize("versions", [["v1"], "v1", {"precipitation/animation": "v1"}])
+async def test_versions_of_another_shape_give_no_lightning(versions: Any) -> None:
+    web = website({}, versions=versions, lightning={})
+    assert await web.async_lightning(lambda e, n: (e, n)) == {}
+    assert await web.async_lightning(lambda e, n: (e, n)) == {}  # and the next time
+
+
+async def test_lightning_with_entries_of_another_shape() -> None:
+    stamp = str(int(NEWEST.timestamp()))
+    # the corner of the crop: column 0, row 600 of the composite
+    strikes = {stamp: [[2_255_500.0, 879_500.0], "a strike", [None, 1]], "never": [[1, 2]], str(10**30): [[1, 2]], "5": 7}
+    web = website({}, lightning=strikes)
+    assert await web.async_lightning(lambda e, n: (e, n)) == {NEWEST: [(0.5, 0.5)]}
