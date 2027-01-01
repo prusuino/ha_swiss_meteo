@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.24.0 — 2027-01-01
+
+- **New: when a warning is at its strongest.** MeteoSwiss names the strongest phase of a storm or a snowfall in the text of the warning. It is now the attribute `peak` of every warning, as MeteoSwiss words it (for example *Fri 14 - Sat 02*), and the warning banner of the cards shows it in a second line. For a wind warning the line also has the strongest gust the forecast expects at your own place, with its hour.
+- **Fixed: the text of a warning was cut off before its facts.** The description of a MeteoSwiss warning opens with the recommendations, which are the attribute `instruction` already, and ends with the gusts, the wind direction and the strongest phase. Cut to its length limit, it lost exactly those. The repeated recommendations are now left out of `description`, and the facts stay.
+
 ## 1.23.3 — 2027-01-01
 
 - **Fixed: importing the station history again in January could make the totals fall.** MeteoSwiss starts the file of the current year anew in January and adds the past year to the archive only later (in 2026 in February). An import in between left the past year out of the running total, so precipitation, sunshine, evaporation and heating degree days dropped by that year's amount. What an earlier import stored for the span now stays, and the totals go on from it.

@@ -190,6 +190,40 @@ def test_empty_feed() -> None:
     assert (data.items, data.total, data.unlocated) == ([], 0, 0)
 
 
+def test_facts_survive_the_length_limit() -> None:
+    """The advice opens the MeteoSwiss text and is the instruction already:
+    without it the gusts and the strongest phase fit into the limit."""
+    advice = "Wälder, Alleen und baumreiche Gebiete meiden. " * 12
+    text = (
+        f"- Verhaltensempfehlungen: {advice.strip()}\n"
+        "- Höchste Windspitzen in exponierten Lagen: in den Niederungen 80 - 120 km/h\n"
+        "- Hauptwindrichtung: Südwest bis West\n"
+        "- Stärkste Phase des Ereignisses: Fr. 14 Uhr - Sa. 02 Uhr\n"
+        "- Verstärkende Faktoren: -"
+    )
+    payload = {"warnings": [alert("storm", info(language="de-DE", description=text, instruction=advice.strip()))]}
+    (storm,) = parse_warnings(payload, LAT, LON, "de", NOW).items
+    assert storm.description.splitlines() == [
+        "- Höchste Windspitzen in exponierten Lagen: in den Niederungen 80 - 120 km/h",
+        "- Hauptwindrichtung: Südwest bis West",
+        "- Stärkste Phase des Ereignisses: Fr. 14 Uhr - Sa. 02 Uhr",
+        "- Verstärkende Faktoren: -",
+    ]
+    assert storm.peak == "Fr. 14 Uhr - Sa. 02 Uhr"
+    assert storm.as_dict(brief=True)["peak"] == "Fr. 14 Uhr - Sa. 02 Uhr"
+    assert len(storm.instruction) == 400
+
+
+def test_peak_phase_in_the_other_languages_and_left_open() -> None:
+    french = info(language="fr-FR", description="- Période d'intensité maximale : ve 14 h - sa 02 h")
+    open_end = info(description="- Peak phase of the event: -")
+    payload = {"warnings": [alert("fr", french), alert("open", open_end)]}
+    by_id = {item.identifier: item for item in parse_warnings(payload, LAT, LON, "fr", NOW).items}
+    assert by_id["fr"].peak == "ve 14 h - sa 02 h"
+    assert by_id["open"].peak == ""
+    assert by_id["open"].as_dict()["peak"] is None
+
+
 def test_what_an_alert_leaves_out() -> None:
     sparse = info(
         level=None,
@@ -246,6 +280,7 @@ def test_level_and_lists_follow_the_clock() -> None:
             "areas": ["Zürich"],
             "upcoming": False,
             "web": "https://www.meteoswiss.admin.ch",
+            "peak": None,
         },
         {
             "event": "Wind warning",
@@ -257,6 +292,7 @@ def test_level_and_lists_follow_the_clock() -> None:
             "areas": ["Zürich"],
             "upcoming": True,
             "web": "https://www.meteoswiss.admin.ch",
+            "peak": None,
         },
     ]
     full = data.as_list()

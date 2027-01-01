@@ -78,6 +78,41 @@ class WarningsError(Exception):
     """The feed could not be read or made no sense."""
 
 
+# How MeteoSwiss labels the line with the strongest phase, per language.
+_PEAK_LABELS = frozenset(
+    {
+        "peak phase of the event",
+        "stärkste phase des ereignisses",
+        "période d'intensité maximale",
+        "fase più intensa dell'evento",
+        "fasa la pli ferma da l'eveniment",
+    }
+)
+
+
+def _facts(description: str, instruction: str) -> tuple[str, str]:
+    """The description without the advice it repeats, and the strongest phase.
+
+    MeteoSwiss opens the description with the recommendations that are the
+    instruction already, and ends it with the facts: gusts, direction, peak
+    phase. Kept whole, the length limit cut off the facts.
+    """
+    kept: list[str] = []
+    peak = ""
+    for raw in description.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if len(instruction) >= 20 and instruction in line:
+            continue
+        label, colon, value = line.removeprefix("- ").partition(":")
+        if colon and label.strip().lower() in _PEAK_LABELS:
+            value = value.strip()
+            peak = value if any(ch.isdigit() for ch in value) else ""
+        kept.append(line)
+    return "\n".join(kept), peak[:80]
+
+
 @dataclass
 class Warning:
     identifier: str
@@ -97,6 +132,7 @@ class Warning:
     web: str
     language: str
     upcoming: bool  # onset still ahead at parse time (see is_upcoming)
+    peak: str = ""  # the strongest phase as the sender words it, e.g. "Fri 14 - Sat 02"
 
     def is_upcoming(self, now: datetime) -> bool:
         return bool(self.onset and self.onset > now)
@@ -113,6 +149,7 @@ class Warning:
             "areas": self.areas[:10],
             "upcoming": upcoming,
             "web": self.web,
+            "peak": self.peak or None,
         }
         if not brief:
             out["description"] = self.description
@@ -310,6 +347,8 @@ def parse_warnings(payload: dict[str, Any], lat: float, lon: float, language: st
             continue  # green (no particular awareness) or unparsable
         type_code = _code(_param(info, "awareness_type"))
         onset = _parse_time(info.get("onset")) or _parse_time(info.get("effective"))
+        instruction = str(info.get("instruction") or "").strip()
+        description, peak = _facts(str(info.get("description") or ""), instruction)
         data.items.append(
             Warning(
                 identifier=identifier,
@@ -319,8 +358,8 @@ def parse_warnings(payload: dict[str, Any], lat: float, lon: float, language: st
                 type_code=type_code,
                 event=str(info.get("event") or "").strip(),
                 headline=str(info.get("headline") or "").strip(),
-                description=str(info.get("description") or "").strip()[:600],
-                instruction=str(info.get("instruction") or "").strip()[:400],
+                description=description[:600],
+                instruction=instruction[:400],
                 onset=onset,
                 expires=expires,
                 sent=_parse_time(alert.get("sent")),
@@ -329,6 +368,7 @@ def parse_warnings(payload: dict[str, Any], lat: float, lon: float, language: st
                 web=str(info.get("web") or "").strip(),
                 language=str(info.get("language") or ""),
                 upcoming=bool(onset and onset > now),
+                peak=peak,
             )
         )
     data.items.sort(key=lambda w: (w.upcoming, -LEVELS.index(w.level), w.onset or now))

@@ -185,6 +185,7 @@ def _warnings(hass: HomeAssistant, entry: ConfigEntry[EntryData]) -> list[dict[s
             begins=_local(warning.onset),
             ends=_local(warning.expires),
             upcoming=warning.is_upcoming(now) or None,
+            strongest_phase=warning.peak or None,
             description=warning.description,
         )
         for warning in (*data.warnings.data.active, *data.warnings.data.upcoming)

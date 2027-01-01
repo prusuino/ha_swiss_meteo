@@ -22,7 +22,7 @@
  * Served by the integration at /swiss_meteo_files/swiss-meteo-card.js.
  */
 
-const CARD_VERSION = "1.23.3";
+const CARD_VERSION = "1.24.0";
 const ICON_BASE = "/swiss_meteo_files/icons/";
 
 const LABELS = {
@@ -60,6 +60,8 @@ const LABELS = {
   radar_source: { de: "Radar: MeteoSchweiz · Vorhersage = Schätzung aus der Zugrichtung", en: "Radar: MeteoSwiss · forecast = estimate from the motion", fr: "Radar : MétéoSuisse · prévision = estimation d'après le déplacement", it: "Radar: MeteoSvizzera · previsione = stima dal movimento" },
   from: { de: "ab", en: "from", fr: "dès", it: "da" },
   until: { de: "bis", en: "until", fr: "jusqu'à", it: "fino a" },
+  warn_peak: { de: "Stärkste Phase", en: "Peak", fr: "Pic", it: "Fase più intensa" },
+  warn_gust_here: { de: "am Ort Böen bis", en: "gusts here up to", fr: "rafales ici jusqu'à", it: "raffiche qui fino a" },
   level_none: { de: "keine", en: "none", fr: "aucun", it: "nessuno" },
   level_low: { de: "schwach", en: "low", fr: "faible", it: "debole" },
   level_moderate: { de: "mässig", en: "moderate", fr: "modéré", it: "moderato" },
@@ -202,11 +204,26 @@ function warningRows(hass, config) {
     return w.expires ? `${L(hass, "until")} ${f(w.expires)}` : "";
   };
   const lvl = (w) => (["yellow", "orange", "red"].includes(w.level) ? w.level : "none");
-  return `<div class="warns" data-entity="${esc(id)}">${items.map((w) => `<div class="warn ${lvl(w)}${w.upcoming ? " soon" : ""}"><span class="wl">${esc(L(hass, "warning"))}</span><span class="we">${esc(w.event)}</span><span class="wt">${esc(when(w))}</span></div>`).join("")}</div>`;
+  // Second line: when it is strongest in the warning region, and for wind
+  // the strongest gust the forecast has for the place itself.
+  const gustId = siblingEntity(hass, config.entity, "max_gust_next_24h");
+  const gust = gustId ? hass.states[gustId] : null;
+  const detail = (w) => {
+    const bits = [];
+    if (w.peak) bits.push(`${L(hass, "warn_peak")}: ${w.peak}`);
+    const at = gust && gust.attributes.at ? new Date(gust.attributes.at) : null;
+    const speed = gust ? Number(gust.state) : NaN;
+    if (w.type === "wind" && at && Number.isFinite(speed) && (!w.expires || at <= new Date(w.expires))) {
+      const hour = at.toLocaleString(l, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+      bits.push(`${L(hass, "warn_gust_here")} ${Math.round(speed)} ${gust.attributes.unit_of_measurement || "km/h"} (${hour})`);
+    }
+    return bits.length ? `<span class="wd">${esc(bits.join(" · "))}</span>` : "";
+  };
+  return `<div class="warns" data-entity="${esc(id)}">${items.map((w) => `<div class="warn ${lvl(w)}${w.upcoming ? " soon" : ""}"><span class="wl">${esc(L(hass, "warning"))}</span><span class="we">${esc(w.event)}</span><span class="wt">${esc(when(w))}</span>${detail(w)}</div>`).join("")}</div>`;
 }
 const WARN_CSS = `
       .warns { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 6px; cursor: pointer; }
-      .warn { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; font-size: calc(1.15em * var(--fs, 1)); line-height: 1.25; color: #fff; background: #d8232a; }
+      .warn { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 9px 12px; border-radius: 8px; font-size: calc(1.15em * var(--fs, 1)); line-height: 1.25; color: #fff; background: #d8232a; }
       .warn.yellow { background: #f5c400; color: #1c2733; }
       .warn.orange { background: #f08a00; color: #1c2733; }
       .warn.red { background: #d8232a; }
@@ -214,6 +231,7 @@ const WARN_CSS = `
       .warn .wl { font-weight: 800; text-transform: uppercase; font-size: 0.82em; letter-spacing: 0.05em; }
       .warn .we { flex: 1 1 auto; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .warn .wt { font-size: 0.9em; font-weight: 500; white-space: nowrap; }
+      .warn .wd { flex: 1 1 100%; font-size: 0.85em; font-weight: 500; }
 `;
 // The entity a new card starts with: the first Swiss Meteo weather entity
 // of the instance (whether or not the dashboard uses it already), else
