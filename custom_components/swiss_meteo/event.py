@@ -12,8 +12,9 @@ from typing import Any
 from homeassistant.components.event import EventEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .cleanup import platform_done, recording
 from .const import ATTRIBUTION, DOMAIN
 from .coordinator import EntryData
 from .device import device_info, entry_suffix
@@ -23,10 +24,12 @@ from .watch import EVENT_TYPES, WatchManager
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     data: EntryData = entry.runtime_data
+    async_add_entities = recording(entry, "event", async_add_entities)
     if data.watches is not None:
         async_add_entities([ForecastChangeEvent(hass, entry, data.watches)])
+    platform_done(entry, "event")
 
 
 class ForecastChangeEvent(EventEntity):

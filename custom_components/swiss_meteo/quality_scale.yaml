@@ -67,7 +67,7 @@ rules:
   docs-use-cases: done
   dynamic-devices:
     status: exempt
-    comment: One device per entry.
+    comment: Nothing is discovered at runtime. Besides the device of the forecast point, an entry has one for the Open-Meteo values and one for each place, room and person the user adds; they follow from the options and the subentries, and the entry reloads when those change.
   entity-category: done
   entity-device-class: done
   entity-disabled-by-default:
@@ -79,8 +79,8 @@ rules:
   reconfiguration-flow: done
   repair-issues: done
   stale-devices:
-    status: exempt
-    comment: One device per entry.
+    status: done
+    comment: After every setup the entities the entry no longer provides (a feature switched off in the options) are removed from the registry, and with them the devices left without an entity; a removed place, room or person takes its device along.
 
   # Platinum
   async-dependency: done

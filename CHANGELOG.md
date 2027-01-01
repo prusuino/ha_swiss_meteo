@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.23.2 — 2027-01-01
+
+- **Fixed: entities of a feature that was switched off stayed behind.** After switching off the radar, a station, the pollen, the warnings, the hourly values or the local forecast, or removing a room, a person or a place, their entities stayed in Home Assistant as *no longer provided*. They are now removed at the next start of the entry, and a device left without entities goes with them. Nothing is removed when the start did not run to its end. On the first start with this version the leftovers of earlier changes are removed once; they are listed in the log.
+- **Fixed: cards stayed without a forecast after a restart of Home Assistant.** With the dashboard open during a restart, as on a wall tablet, or opened before the integration was ready, the hourly chart and the day rows could stay empty until the page was loaded anew. The cards now ask for the forecast again by themselves, also after the entry was reloaded.
+- Fixed: the forecast card and the sky card showed a new or ended warning only with the next weather update.
+- Fixed: pollen, radar and warning in the cards and the month block of the climate card were not found when their sensors had been renamed.
+
 ## 1.23.1 — 2027-01-01
 
 - **Fixed: a watched window that does not begin on the full hour.** A window such as 17:30 to 22:00 never counted as covered by the forecast, so it had no summary and the event *Forecast changed* never came. The hour the window begins in now counts.

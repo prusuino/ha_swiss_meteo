@@ -9,9 +9,10 @@ from typing import Any
 from homeassistant.components.image import ImageEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .cleanup import platform_done, recording
 from .const import ATTRIBUTION, DOMAIN
 from .coordinator import EntryData
 from .device import device_info, entry_suffix
@@ -22,10 +23,12 @@ from .radar import RadarCoordinator
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     data: EntryData = entry.runtime_data
+    async_add_entities = recording(entry, "image", async_add_entities)
     if data.radar is not None:
         async_add_entities([RadarImage(hass, entry, data.radar)])
+    platform_done(entry, "image")
 
 
 class RadarImage(CoordinatorEntity[RadarCoordinator], ImageEntity):

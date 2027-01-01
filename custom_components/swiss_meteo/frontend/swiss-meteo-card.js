@@ -22,7 +22,7 @@
  * Served by the integration at /swiss_meteo_files/swiss-meteo-card.js.
  */
 
-const CARD_VERSION = "1.23.1";
+const CARD_VERSION = "1.23.2";
 const ICON_BASE = "/swiss_meteo_files/icons/";
 
 const LABELS = {
@@ -169,27 +169,23 @@ const SMALL_CARD_CSS = `
       .title { font-size: 1.15em; font-weight: 600; margin-bottom: 8px; }
       .foot { margin-top: 8px; font-size: 0.8em; color: var(--sm-dim); }
 `;
-// The entry's pollen-level sensor: configured, or derived from the weather
-// entity id (weather.swiss_meteo_<id> -> sensor.swiss_meteo_<id>_pollen_level).
+// The entry's pollen-level sensor: configured, or the one that belongs to
+// the weather entity (weather.swiss_meteo_<id> -> sensor.swiss_meteo_<id>_pollen_level,
+// a renamed one by its device).
 function pollenEntity(hass, config) {
   if (config.pollen_entity) return config.pollen_entity;
-  const m = /^weather\.(.+)$/.exec(config.entity || "");
-  const id = m ? `sensor.${m[1]}_pollen_level` : null;
-  return id && hass.states[id] ? id : null;
+  return siblingEntity(hass, config.entity, "pollen_level");
 }
 const TREE_POLLEN = new Set(["birch", "alder", "hazel", "beech", "ash", "oak"]);
-// The entry's radar sensors, derived from the weather entity id.
+// The entry's radar sensors, those that belong to the weather entity.
 function radarEntity(hass, config, key) {
-  const m = /^weather\.(.+)$/.exec(config.entity || "");
-  const id = m ? `sensor.${m[1]}_radar_${key}` : null;
-  return id && hass.states[id] ? id : null;
+  return siblingEntity(hass, config.entity, `radar_${key}`);
 }
-// The entry's warning-level sensor, derived from the weather entity id.
+// The entry's warning-level sensor: configured, or the one that belongs to
+// the weather entity.
 function warningEntity(hass, config) {
   if (config.warning_entity) return config.warning_entity;
-  const m = /^weather\.(.+)$/.exec(config.entity || "");
-  const id = m ? `sensor.${m[1]}_warning_level` : null;
-  return id && hass.states[id] ? id : null;
+  return siblingEntity(hass, config.entity, "warning_level");
 }
 // The warning banner rows of a card: one per warning in force or announced.
 function warningRows(hass, config) {
@@ -261,13 +257,188 @@ function isNightAt(date, hass) {
   return h < riseH || h >= setH;
 }
 
+// A forecast subscription that was refused is asked for again when the
+// entity's state changes, or after this many milliseconds (doubling up to
+// the second figure while it goes on being refused).
+const FORECAST_RETRY_MS = 15000;
+const FORECAST_RETRY_MAX_MS = 300000;
+
+/** The forecast of one entity, kept subscribed. It counts as subscribed only
+ * once Home Assistant confirmed it; a refusal (the entity is not there yet
+ * after a restart) is asked for again. While the entity is missing or
+ * unavailable nothing is subscribed, and it is asked for anew when it is
+ * back, as it is after the connection was lost or replaced. `update` is
+ * called with every `hass` the card gets. */
+class ForecastFeed {
+  constructor(entity, type, cb) {
+    this.entity = entity;
+    this.type = type;
+    this._cb = cb;
+    this._hass = null;
+    this._conn = null; // the connection listened to
+    this._unsub = null; // set while subscribed
+    this._pending = false; // asked for, not answered yet
+    this._run = 0; // counts up whenever what was asked for before no longer counts
+    this._failedMark = null; // the entity's last_updated when it was refused
+    this._retryAt = 0;
+    this._delay = FORECAST_RETRY_MS;
+    this._timer = null;
+    this._onReady = () => {
+      if (this._hass) this.update(this._hass);
+    };
+    // the subscription went with the connection: there is nothing to take back
+    this._onLost = () => this._forget();
+  }
+  update(hass) {
+    this._hass = hass;
+    const conn = hass && hass.connection;
+    if (!conn || typeof conn.subscribeMessage !== "function") return;
+    if (conn !== this._conn) this._listen(conn);
+    const st = hass.states && hass.states[this.entity];
+    if (!st || st.state === "unavailable") {
+      // gone for now (a restart, the entry reloaded): let go, and ask anew when it is back
+      this._drop();
+      this._failedMark = null;
+      return;
+    }
+    if (this._unsub || this._pending) return;
+    if (conn.connected === false) return; // "ready" asks
+    if (this._failedMark !== null && this._failedMark === st.last_updated && Date.now() < this._retryAt) return;
+    this._open(conn, st.last_updated);
+  }
+  close() {
+    this._drop();
+    this._listen(null);
+    this._hass = null;
+    this._failedMark = null;
+    this._delay = FORECAST_RETRY_MS;
+  }
+  _open(conn, mark) {
+    const run = ++this._run;
+    this._pending = true;
+    let asked;
+    try {
+      // not subscribed again by the connection itself after a reconnect: that
+      // fails unnoticed while the entity is not loaded yet; "ready" does it here
+      asked = conn.subscribeMessage(
+        (msg) => {
+          if (run === this._run) this._cb(msg.forecast || []);
+        },
+        { type: "weather/subscribe_forecast", forecast_type: this.type, entity_id: this.entity },
+        { resubscribe: false }
+      );
+    } catch (e) {
+      asked = Promise.reject(e);
+    }
+    Promise.resolve(asked).then(
+      (unsub) => {
+        if (run !== this._run) {
+          // let go of meanwhile: nobody wants this one
+          if (typeof unsub === "function") Promise.resolve().then(() => unsub()).catch(() => {});
+          return;
+        }
+        this._pending = false;
+        if (typeof unsub !== "function") return this._refused(mark);
+        this._unsub = unsub;
+        this._failedMark = null;
+        this._delay = FORECAST_RETRY_MS;
+      },
+      () => {
+        if (run !== this._run) return;
+        this._pending = false;
+        this._refused(mark);
+      }
+    );
+  }
+  _refused(mark) {
+    this._failedMark = mark;
+    this._retryAt = Date.now() + this._delay;
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => {
+      this._timer = null;
+      if (this._hass) this.update(this._hass);
+    }, this._delay + 50);
+    this._delay = Math.min(this._delay * 2, FORECAST_RETRY_MAX_MS);
+  }
+  // Let go of what is subscribed or asked for, on a connection that is up.
+  _drop() {
+    this._run += 1;
+    this._pending = false;
+    clearTimeout(this._timer);
+    this._timer = null;
+    const unsub = this._unsub;
+    this._unsub = null;
+    if (typeof unsub === "function") Promise.resolve().then(() => unsub()).catch(() => {});
+  }
+  _forget() {
+    this._run += 1;
+    this._pending = false;
+    this._unsub = null;
+    this._failedMark = null;
+    clearTimeout(this._timer);
+    this._timer = null;
+  }
+  _listen(conn) {
+    const old = this._conn;
+    if (old) {
+      // another connection: what was subscribed belongs to the old one
+      this._drop();
+      this._failedMark = null;
+      if (typeof old.removeEventListener === "function") {
+        old.removeEventListener("ready", this._onReady);
+        old.removeEventListener("disconnected", this._onLost);
+      }
+    }
+    this._conn = conn;
+    if (conn && typeof conn.addEventListener === "function") {
+      conn.addEventListener("ready", this._onReady);
+      conn.addEventListener("disconnected", this._onLost);
+    }
+  }
+}
+
+/** The forecast subscriptions of a card: `sync` is handed every `hass` and
+ * the [entity, type] pairs wanted; `cb(entity, type, forecast)` gets what arrives. */
+class ForecastFeeds {
+  constructor(cb) {
+    this._cb = cb;
+    this._feeds = new Map();
+  }
+  sync(hass, wanted) {
+    const keep = new Set();
+    for (const [entity, type] of wanted) {
+      const key = `${type}|${entity}`;
+      keep.add(key);
+      let feed = this._feeds.get(key);
+      if (!feed) {
+        feed = new ForecastFeed(entity, type, (forecast) => this._cb(entity, type, forecast));
+        this._feeds.set(key, feed);
+      }
+      feed.update(hass);
+    }
+    for (const [key, feed] of this._feeds) {
+      if (keep.has(key)) continue;
+      feed.close();
+      this._feeds.delete(key);
+    }
+  }
+  close() {
+    for (const feed of this._feeds.values()) feed.close();
+    this._feeds.clear();
+  }
+}
+
 class SwissMeteoCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._hourly = null;
     this._daily = null;
-    this._unsubs = [];
+    this._feeds = new ForecastFeeds((_entity, type, forecast) => {
+      if (type === "daily") this._daily = forecast;
+      else this._hourly = forecast;
+      this._render();
+    });
     this._lastState = null;
   }
 
@@ -287,7 +458,7 @@ class SwissMeteoCard extends HTMLElement {
       theme: "meteo",
       ...config,
     };
-    this._subscribed = false;
+    this._feeds.close(); // asked for anew with the next hass
     this._render();
   }
 
@@ -310,7 +481,7 @@ class SwissMeteoCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    if (!this._subscribed && hass.connection && this._config) this._subscribe();
+    this._follow();
     const state = hass.states[this._config.entity];
     const pollen = this._config.show_pollen ? hass.states[pollenEntity(hass, this._config) || ""] : null;
     const warn = this._config.show_warnings !== false ? hass.states[warningEntity(hass, this._config) || ""] : null;
@@ -325,42 +496,22 @@ class SwissMeteoCard extends HTMLElement {
   }
 
   connectedCallback() {
-    if (this._hass && !this._subscribed) this._subscribe();
+    this._follow();
   }
 
   disconnectedCallback() {
-    this._unsubscribe();
+    this._feeds.close();
   }
 
-  _subscribe() {
-    this._unsubscribe();
-    this._subscribed = true;
+  // Keep the forecasts the entity offers subscribed (see ForecastFeed).
+  _follow() {
+    if (!this._hass || !this._config) return;
     const entity = this._config.entity;
     const features = this._hass.states[entity]?.attributes?.supported_features || 0;
-    const types = [];
-    if (features & 2) types.push("daily");
-    if (features & 1) types.push("hourly");
-    for (const type of types) {
-      try {
-        const p = this._hass.connection.subscribeMessage(
-          (msg) => {
-            if (type === "daily") this._daily = msg.forecast || [];
-            else this._hourly = msg.forecast || [];
-            this._render();
-          },
-          { type: "weather/subscribe_forecast", forecast_type: type, entity_id: entity }
-        );
-        this._unsubs.push(p);
-      } catch (e) {
-        // older frontends: no forecast subscription
-      }
-    }
-  }
-
-  _unsubscribe() {
-    for (const p of this._unsubs) Promise.resolve(p).then((u) => typeof u === "function" && u()).catch(() => {});
-    this._unsubs = [];
-    this._subscribed = false;
+    const wanted = [];
+    if (features & 2) wanted.push([entity, "daily"]);
+    if (features & 1) wanted.push([entity, "hourly"]);
+    this._feeds.sync(this._hass, wanted);
   }
 
   _render() {
@@ -794,15 +945,6 @@ function mmRange(r) {
   return `${fmt(lo, 0)} - ${fmt(hi, 0)} mm`;
 }
 
-/** Subscribes to the daily (and optionally hourly) forecast of one entity. */
-function subscribeForecast(hass, entity, type, cb) {
-  try {
-    return hass.connection.subscribeMessage((msg) => cb(msg.forecast || []), { type: "weather/subscribe_forecast", forecast_type: type, entity_id: entity });
-  } catch (e) {
-    return null;
-  }
-}
-
 /** The size option as a factor. */
 function fsOf(config) {
   return config.size === "xl" ? 1.45 : config.size === "large" ? 1.22 : config.size === "small" ? 0.85 : 1;
@@ -869,7 +1011,10 @@ class SwissMeteoDailyCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._daily = null;
-    this._unsub = null;
+    this._feeds = new ForecastFeeds((_entity, _type, forecast) => {
+      this._daily = forecast;
+      this._render();
+    });
     this._lastState = null;
     this._wind = null;
     this._sun = null;
@@ -877,7 +1022,7 @@ class SwissMeteoDailyCard extends HTMLElement {
   setConfig(config) {
     if (!config || !config.entity) throw new Error("entity is required");
     this._config = { days: 9, show_wind: false, show_sunshine: false, show_toggles: true, theme: "meteo", ...config };
-    this._subscribed = false;
+    this._feeds.close(); // asked for anew with the next hass
     this._render();
   }
   static getConfigElement() {
@@ -892,7 +1037,7 @@ class SwissMeteoDailyCard extends HTMLElement {
   }
   set hass(hass) {
     this._hass = hass;
-    if (!this._subscribed && hass.connection && this._config) this._subscribe();
+    this._follow();
     const state = hass.states[this._config.entity];
     const stamp = state ? state.last_updated : "none";
     if (stamp !== this._lastState) {
@@ -901,21 +1046,14 @@ class SwissMeteoDailyCard extends HTMLElement {
     }
   }
   connectedCallback() {
-    if (this._hass && !this._subscribed) this._subscribe();
+    this._follow();
     observeWidth(this);
   }
   disconnectedCallback() {
-    if (this._unsub) Promise.resolve(this._unsub).then((u) => typeof u === "function" && u()).catch(() => {});
-    this._unsub = null;
-    this._subscribed = false;
+    this._feeds.close();
   }
-  _subscribe() {
-    this.disconnectedCallback();
-    this._subscribed = true;
-    this._unsub = subscribeForecast(this._hass, this._config.entity, "daily", (f) => {
-      this._daily = f;
-      this._render();
-    });
+  _follow() {
+    if (this._hass && this._config) this._feeds.sync(this._hass, [[this._config.entity, "daily"]]);
   }
   _render() {
     if (!this._hass || !this._config) return;
@@ -1066,12 +1204,14 @@ class SwissMeteoMapCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._daily = {};
-    this._unsubs = {};
+    this._feeds = new ForecastFeeds((entity, _type, forecast) => {
+      this._daily[entity] = forecast;
+      this._render();
+    });
     this._lastStamp = null;
   }
   setConfig(config) {
     this._config = { day: 0, show_names: true, theme: "meteo", ...(config || {}) };
-    this._wanted = null;
     this._render();
   }
   static getConfigElement() {
@@ -1092,11 +1232,7 @@ class SwissMeteoMapCard extends HTMLElement {
     this._hass = hass;
     if (!this._config) return;
     const ents = this._entities();
-    const key = ents.join(",");
-    if (key !== this._wanted && hass.connection) {
-      this._wanted = key;
-      this._resubscribe(ents);
-    }
+    this._follow(ents);
     const stamp = ents.map((e) => (hass.states[e] ? hass.states[e].last_updated : "x")).join("|");
     if (stamp !== this._lastStamp) {
       this._lastStamp = stamp;
@@ -1104,31 +1240,18 @@ class SwissMeteoMapCard extends HTMLElement {
     }
   }
   connectedCallback() {
-    if (this._hass && this._config) {
-      this._wanted = null;
-      this.hass = this._hass;
-    }
+    if (this._hass && this._config) this.hass = this._hass;
   }
   disconnectedCallback() {
-    this._resubscribe([]);
-    this._wanted = null;
+    this._feeds.close();
+    this._daily = {};
   }
-  _resubscribe(ents) {
-    for (const [e, p] of Object.entries(this._unsubs)) {
-      if (!ents.includes(e)) {
-        Promise.resolve(p).then((u) => typeof u === "function" && u()).catch(() => {});
-        delete this._unsubs[e];
-        delete this._daily[e];
-      }
+  // The daily forecast of every place shown; what is no longer shown is let go of.
+  _follow(ents) {
+    for (const e of Object.keys(this._daily)) {
+      if (!ents.includes(e)) delete this._daily[e];
     }
-    for (const e of ents) {
-      if (this._unsubs[e]) continue;
-      const p = subscribeForecast(this._hass, e, "daily", (f) => {
-        this._daily[e] = f;
-        this._render();
-      });
-      if (p) this._unsubs[e] = p;
-    }
+    this._feeds.sync(this._hass, ents.map((e) => [e, "daily"]));
   }
   _render() {
     if (!this._hass || !this._config) return;
@@ -1294,13 +1417,16 @@ class SwissMeteoForecastCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._forecast = null;
-    this._unsub = null;
+    this._feeds = new ForecastFeeds((_entity, _type, forecast) => {
+      this._forecast = forecast;
+      this._render();
+    });
     this._lastState = null;
   }
   setConfig(config) {
     if (!config || !config.entity) throw new Error("entity is required");
     this._config = { forecast_type: "daily", show_current: true, show_forecast: true, columns: 0, size: "normal", animated: true, theme: "meteo", ...config };
-    this._subscribed = false;
+    this._feeds.close(); // asked for anew with the next hass
     this._forecast = null;
     this._render();
   }
@@ -1316,31 +1442,25 @@ class SwissMeteoForecastCard extends HTMLElement {
   }
   set hass(hass) {
     this._hass = hass;
-    if (!this._subscribed && hass.connection && this._config) this._subscribe();
+    this._follow();
     const state = hass.states[this._config.entity];
-    const stamp = state ? state.last_updated : "none";
+    const warn = this._config.show_warnings !== false ? hass.states[warningEntity(hass, this._config) || ""] : null;
+    const stamp = (state ? state.last_updated : "none") + (warn ? "|" + warn.last_updated : "");
     if (stamp !== this._lastState) {
       this._lastState = stamp;
       this._render();
     }
   }
   connectedCallback() {
-    if (this._hass && !this._subscribed) this._subscribe();
+    this._follow();
     observeWidth(this);
   }
   disconnectedCallback() {
-    if (this._unsub) Promise.resolve(this._unsub).then((u) => typeof u === "function" && u()).catch(() => {});
-    this._unsub = null;
-    this._subscribed = false;
+    this._feeds.close();
   }
-  _subscribe() {
-    this.disconnectedCallback();
-    this._subscribed = true;
-    const type = this._config.forecast_type === "hourly" ? "hourly" : "daily";
-    this._unsub = subscribeForecast(this._hass, this._config.entity, type, (f) => {
-      this._forecast = f;
-      this._render();
-    });
+  _follow() {
+    if (!this._hass || !this._config) return;
+    this._feeds.sync(this._hass, [[this._config.entity, this._config.forecast_type === "hourly" ? "hourly" : "daily"]]);
   }
   _render() {
     if (!this._hass || !this._config) return;
@@ -1508,13 +1628,16 @@ class SwissMeteoSkyCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._forecast = null;
-    this._unsub = null;
+    this._feeds = new ForecastFeeds((_entity, _type, forecast) => {
+      this._forecast = forecast;
+      this._render();
+    });
     this._lastState = null;
   }
   setConfig(config) {
     if (!config || !config.entity) throw new Error("entity is required");
     this._config = { forecast_type: "daily", show_current: true, show_details: true, show_forecast: true, columns: 0, size: "normal", animated: true, background: "sky", theme: "meteo", ...config };
-    this._subscribed = false;
+    this._feeds.close(); // asked for anew with the next hass
     this._forecast = null;
     this._render();
   }
@@ -1530,31 +1653,25 @@ class SwissMeteoSkyCard extends HTMLElement {
   }
   set hass(hass) {
     this._hass = hass;
-    if (!this._subscribed && hass.connection && this._config) this._subscribe();
+    this._follow();
     const state = hass.states[this._config.entity];
-    const stamp = state ? state.last_updated : "none";
+    const warn = this._config.show_warnings !== false ? hass.states[warningEntity(hass, this._config) || ""] : null;
+    const stamp = (state ? state.last_updated : "none") + (warn ? "|" + warn.last_updated : "");
     if (stamp !== this._lastState) {
       this._lastState = stamp;
       this._render();
     }
   }
   connectedCallback() {
-    if (this._hass && !this._subscribed) this._subscribe();
+    this._follow();
     observeWidth(this);
   }
   disconnectedCallback() {
-    if (this._unsub) Promise.resolve(this._unsub).then((u) => typeof u === "function" && u()).catch(() => {});
-    this._unsub = null;
-    this._subscribed = false;
+    this._feeds.close();
   }
-  _subscribe() {
-    this.disconnectedCallback();
-    this._subscribed = true;
-    const type = this._config.forecast_type === "hourly" ? "hourly" : "daily";
-    this._unsub = subscribeForecast(this._hass, this._config.entity, type, (f) => {
-      this._forecast = f;
-      this._render();
-    });
+  _follow() {
+    if (!this._hass || !this._config) return;
+    this._feeds.sync(this._hass, [[this._config.entity, this._config.forecast_type === "hourly" ? "hourly" : "daily"]]);
   }
   _render() {
     if (!this._hass || !this._config) return;
@@ -3023,8 +3140,8 @@ class SwissMeteoClimateCard extends HTMLElement {
     this._render();
   }
   _sensor(key) {
-    const m = /^weather\.(.+)$/.exec(this._config.entity || "");
-    return m ? this._hass.states[`sensor.${m[1]}_${key}`] : null;
+    const id = siblingEntity(this._hass, this._config.entity, key);
+    return id ? this._hass.states[id] : null;
   }
   _monthStamp() {
     return ["month_temperature", "month_precipitation"].map((k) => (this._sensor(k) || {}).last_updated || "").join("|");

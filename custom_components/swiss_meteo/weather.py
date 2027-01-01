@@ -19,10 +19,11 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
+from .cleanup import platform_done, recording
 from .const import ATTRIBUTION, CONF_POINT_HEIGHT, CONF_POINT_LAT, CONF_POINT_LON, CONF_POINT_NAME, DOMAIN
 from .coordinator import EntryData, ForecastCoordinator
 from .device import device_info, entry_suffix
@@ -34,9 +35,11 @@ from .symbols import condition_for, meaning_for
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     data: EntryData = entry.runtime_data
+    async_add_entities = recording(entry, "weather", async_add_entities)
     async_add_entities([SwissMeteoWeather(hass, entry, data)])
+    platform_done(entry, "weather")
 
 
 class SwissMeteoWeather(CoordinatorEntity[ForecastCoordinator], WeatherEntity):

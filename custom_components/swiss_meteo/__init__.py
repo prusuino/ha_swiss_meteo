@@ -38,6 +38,7 @@ from .const import (
     DOMAIN,
     STATION_PARAMS,
 )
+from .cleanup import async_remove_stale
 from .climatology import ClimateCoordinator, climate_store
 from .coordinator import EntryData, ForecastCoordinator, PrecipCoordinator, StationCoordinator, forecast_store, hints_store
 from .device import entry_suffix, open_meteo_identifier
@@ -464,6 +465,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissMeteoConfigEntry) -
         # background and its entities start unavailable.
         await asyncio.wait(first_reads, timeout=FIRST_READ_WAIT)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # what an option switched off no longer provides leaves the registries;
+    # nothing goes unless every platform ran to its end (see cleanup.py)
+    async_remove_stale(hass, entry, PLATFORMS)
     if watches is not None:
         # only now: a change found at once must reach the event entity
         entry.async_on_unload(forecast.async_add_listener(watches.async_evaluate))

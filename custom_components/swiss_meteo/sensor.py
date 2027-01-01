@@ -62,6 +62,7 @@ from .climatology import MEAN as CLIMATE_MEAN
 from .climatology import NORMAL_PERIOD, ClimateCoordinator
 from .climatology import RAIN as CLIMATE_RAIN
 from .climatology import SUN as CLIMATE_SUN
+from .cleanup import platform_done, recording
 from .coordinator import EntryData, ForecastCoordinator, PrecipCoordinator, StationCoordinator
 from .derived import night_minimum
 from .forecast import day_from_hourly, hour_floor, value_at
@@ -139,6 +140,7 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     data: EntryData = entry.runtime_data
+    async_add_entities = recording(entry, "sensor", async_add_entities)
     entities: list[SensorEntity] = []
     if data.station is not None:
         for column, (key, _unit) in STATION_PARAMS.items():
@@ -201,6 +203,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         if data.warnings is not None:
             with_person.append(PersonWarningLevelSensor(hass, entry, data.warnings, follower))
         async_add_entities(with_person, config_subentry_id=follower.key)
+    platform_done(entry, "sensor")
 
 
 class _Base[CoordinatorT: DataUpdateCoordinator[Any]](CoordinatorEntity[CoordinatorT], SensorEntity):

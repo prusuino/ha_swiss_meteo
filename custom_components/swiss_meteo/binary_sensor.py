@@ -20,6 +20,7 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
+from .cleanup import platform_done, recording
 from .climatology import ClimateCoordinator
 from .const import ATTRIBUTION, ATTRIBUTION_WARNINGS, CONF_GUST_THRESHOLD, DEFAULT_GUST_THRESHOLD, DOMAIN, PRECIP_COLUMN
 from .coordinator import EntryData, ForecastCoordinator, StationCoordinator
@@ -76,6 +77,7 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     data: EntryData = entry.runtime_data
+    async_add_entities = recording(entry, "binary_sensor", async_add_entities)
     entities: list[BinarySensorEntity] = []
     if data.forecast.hourly_enabled:
         entities += [RainExpectedSensor(hass, entry, data.forecast), FrostTonightSensor(hass, entry, data.forecast), StrongWindExpectedSensor(hass, entry, data.forecast), SnowExpectedSensor(hass, entry, data.forecast)]
@@ -103,6 +105,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         if data.warnings is not None:
             with_person.append(PersonWarningActiveSensor(hass, entry, data.warnings, follower))
         async_add_entities(with_person, config_subentry_id=follower.key)
+    platform_done(entry, "binary_sensor")
 
 
 class _Base(CoordinatorEntity[ForecastCoordinator], BinarySensorEntity):

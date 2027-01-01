@@ -13,10 +13,11 @@ from datetime import date, datetime, timedelta
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
+from .cleanup import platform_done, recording
 from .const import ATTRIBUTION, DOMAIN
 from .coordinator import EntryData, ForecastCoordinator, ForecastSnapshot
 from .device import device_info, entry_suffix
@@ -33,9 +34,11 @@ HEAVY_RAIN_FROM = 20.0  # mm in the day
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     data: EntryData = entry.runtime_data
+    async_add_entities = recording(entry, "calendar", async_add_entities)
     async_add_entities([WeatherCalendar(hass, entry, data.forecast, data.warnings)])
+    platform_done(entry, "calendar")
 
 
 def forecast_events(hass: HomeAssistant, snap: ForecastSnapshot, today: date, uid: str) -> list[CalendarEvent]:

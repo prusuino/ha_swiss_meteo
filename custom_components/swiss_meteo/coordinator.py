@@ -44,6 +44,7 @@ from .const import (
     PRECIP_COLUMN,
     STATION_INTERVAL_MINUTES,
 )
+from .cleanup import Provided
 from .issues import IssueReporter
 from .traffic import Account, metered
 from .ogd import (
@@ -542,3 +543,4 @@ class EntryData:
     watches: WatchManager | None = None
     measured: MeasuredToday | None = None
     follow: FollowManager | None = None
+    provided: Provided = field(default_factory=Provided)  # what the platforms handed over, see cleanup.py
