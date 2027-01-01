@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.23.3 — 2027-01-01
+
+- **Fixed: importing the station history again in January could make the totals fall.** MeteoSwiss starts the file of the current year anew in January and adds the past year to the archive only later (in 2026 in February). An import in between left the past year out of the running total, so precipitation, sunshine, evaporation and heating degree days dropped by that year's amount. What an earlier import stored for the span now stays, and the totals go on from it.
+- **The import says when the past year is missing.** The answer of *Import station history* names the span under `missing`, and the log says to run the import again later. Asking for one year on 1 January, when there is no value of the new year yet, now says to ask for two.
+
 ## 1.23.2 — 2027-01-01
 
 - **Fixed: entities of a feature that was switched off stayed behind.** After switching off the radar, a station, the pollen, the warnings, the hourly values or the local forecast, or removing a room, a person or a place, their entities stayed in Home Assistant as *no longer provided*. They are now removed at the next start of the entry, and a device left without entities goes with them. Nothing is removed when the start did not run to its end. On the first start with this version the leftovers of earlier changes are removed once; they are listed in the log.

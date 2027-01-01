@@ -24,6 +24,7 @@ from custom_components.swiss_meteo.history import (
     _fetch,
     _files,
     _measurement_stats,
+    _missing_last_year,
     _parse,
     _prepare,
     _total_stats,
@@ -361,6 +362,64 @@ async def test_station_without_an_archive(hass: HomeAssistant, swiss_now, record
 async def test_archive_that_does_not_answer(hass: HomeAssistant, swiss_now, recorder) -> None:
     session = FakeSession({DAILY_RECENT: FakeResponse(500)})
     with patch(SESSION, return_value=session), pytest.raises(HistoryError, match="HTTP 500"):
+        await async_import_history(
+            hass, station="BER", entry_id=ENTRY_ID, statistic_prefix="station_ber", units={}, years=1, resolution="daily", groups=set(GROUPS)
+        )
+
+
+# --- from January until the historical files hold the past year ---------------
+
+
+def test_the_missing_past_year() -> None:
+    now = datetime(2027, 1, 20, tzinfo=UTC)
+    since = datetime(2025, 1, 1, tzinfo=UTC)
+    new_year = datetime(2027, 1, 1, tzinfo=UTC)
+    old, december = {"start": datetime(2025, 12, 31, tzinfo=UTC)}, {"start": datetime(2026, 12, 30, tzinfo=UTC)}
+    assert _missing_last_year([old], since, now) == {"from": old["start"].isoformat(), "to": new_year.isoformat()}
+    assert _missing_last_year([{"start": new_year}], since, now) == {"from": since.isoformat(), "to": new_year.isoformat()}
+    assert _missing_last_year([old, december], since, now) is None
+    # only this year asked for; and later in the year the station is just young
+    assert _missing_last_year([], new_year, now) is None
+    assert _missing_last_year([old], since, now.replace(month=4)) is None
+
+
+async def test_an_import_in_january_keeps_the_total_of_the_past_year(hass: HomeAssistant, recorder, caplog) -> None:
+    """2026 was imported while its file was there; now no file holds it."""
+    now = datetime(2027, 1, 3, 12, tzinfo=UTC)
+    header = "station_abbr;reference_timestamp;rka150d0\n"
+    recent = (header + "BER;01.01.2027 00:00;2.0\nBER;02.01.2027 00:00;3.0\n").encode("latin-1")
+    historical = (header + "BER;30.12.2025 00:00;1.0\nBER;31.12.2025 00:00;4.0\n").encode("latin-1")
+    first, second = datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 12, 31, tzinfo=UTC)
+    recorder.last[PRECIPITATION] = {PRECIPITATION: [{"start": second.timestamp(), "sum": 905.0}]}
+    recorder.earlier[PRECIPITATION] = [
+        {"start": first.timestamp(), "state": 400.0, "sum": 405.0},
+        {"start": datetime(2026, 6, 1, tzinfo=UTC).timestamp(), "state": None, "sum": 405.0},
+        {"start": second.timestamp(), "state": 500.0, "sum": 905.0},
+    ]
+    with patch(SESSION, return_value=FakeSession({DAILY_RECENT: recent, DAILY_HISTORICAL: historical})), patch(f"{HISTORY}.dt_util.utcnow", return_value=now):
+        summary = await async_import_history(
+            hass, station="BER", entry_id=ENTRY_ID, statistic_prefix="station_ber", units={}, years=3, resolution="daily", groups={"precipitation"}
+        )
+    stats = written(recorder.totals)[PRECIPITATION][1]
+    assert [(item["start"], item["sum"]) for item in stats] == [
+        (datetime(2025, 12, 30, tzinfo=UTC), 1.0),
+        (datetime(2025, 12, 31, tzinfo=UTC), 5.0),
+        (first, 405.0),
+        (second, 905.0),
+        (datetime(2027, 1, 1, tzinfo=UTC), 907.0),
+        (datetime(2027, 1, 2, tzinfo=UTC), 910.0),
+    ]
+    assert summary["missing"] == {"from": "2025-12-31T00:00:00+00:00", "to": "2027-01-01T00:00:00+00:00"}
+    assert "the archive has no values from 2025-12-31 to 2027-01-01" in caplog.text
+
+
+async def test_one_year_on_new_years_day(hass: HomeAssistant, recorder) -> None:
+    now = datetime(2027, 1, 1, 9, tzinfo=UTC)
+    with (
+        patch(SESSION, return_value=FakeSession({DAILY_RECENT: RECENT_DAYS})),
+        patch(f"{HISTORY}.dt_util.utcnow", return_value=now),
+        pytest.raises(HistoryError, match="in this year yet, ask for 2 years"),
+    ):
         await async_import_history(
             hass, station="BER", entry_id=ENTRY_ID, statistic_prefix="station_ber", units={}, years=1, resolution="daily", groups=set(GROUPS)
         )

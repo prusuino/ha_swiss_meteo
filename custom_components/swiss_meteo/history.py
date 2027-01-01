@@ -87,6 +87,10 @@ GROUPS = ("temperature", "humidity", "pressure", "wind", "radiation", "snow", "s
 
 _TS_FORMAT = "%d.%m.%Y %H:%M"
 
+# Rows further apart than this have a gap between them. The newest rows of a
+# file are up to two days old, so the turn of a year alone is none.
+_GAP = timedelta(days=3)
+
 
 class HistoryError(Exception):
     """The archive could not be read."""
@@ -196,6 +200,39 @@ async def _sum_before(hass: HomeAssistant, statistic_id: str, first_start: datet
     return float(total) if total is not None else 0.0
 
 
+async def _stored_in_gaps(hass: HomeAssistant, statistic_id: str, rows: list[dict[str, Any]], column: str) -> list[dict[str, Any]]:
+    """The amounts an earlier import stored where the archive has a gap now.
+    From January until MeteoSwiss extends the historical files the year
+    before is in no file; its rows stay in the statistics, and without them
+    the total would fall by that year's amount behind the gap."""
+    starts = [r["start"] for r in rows if column in r]
+    out: list[dict[str, Any]] = []
+    for before, after in zip(starts, starts[1:]):
+        if after - before <= _GAP:
+            continue
+        found = await get_instance(hass).async_add_executor_job(
+            statistics_during_period, hass, before + timedelta(hours=1), after, {statistic_id}, "hour", None, {"state"}
+        )
+        for row in found.get(statistic_id) or []:
+            amount = row.get("state")
+            if amount is not None:
+                out.append({"start": datetime.fromtimestamp(row["start"], tz=UTC), column: float(amount)})
+    return out
+
+
+def _missing_last_year(rows: list[dict[str, Any]], since: datetime, now: datetime) -> dict[str, str] | None:
+    """The part of last year that was asked for and is in no file, as
+    happens from January until the yearly update of the historical files.
+    Later in the year a station without these rows is simply younger."""
+    new_year = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    if since >= new_year or now.month > 3:
+        return None
+    last = max((r["start"] for r in rows if r["start"] < new_year), default=None)
+    if last is not None and new_year - last <= _GAP:
+        return None
+    return {"from": (last or since).isoformat(), "to": new_year.isoformat()}
+
+
 async def async_import_history(
     hass: HomeAssistant,
     *,
@@ -244,13 +281,21 @@ async def async_import_history(
         account(requests, nbytes)
     span = rows or precip_rows
     if not span:
-        raise HistoryError(f"No archive rows for station {station or precip_station}")
+        hint = " in this year yet, ask for 2 years" if years == 1 and now.month == 1 else ""
+        raise HistoryError(f"No archive rows for station {station or precip_station}{hint}")
     col = 1 if resolution == "hourly" else 2
     registry = er.async_get(hass)
     skipped: list[str] = []
     summary: dict[str, Any] = {"station": station, "resolution": resolution, "rows": len(span), "first": span[0]["start"].isoformat(), "last": span[-1]["start"].isoformat(), "statistics": {}}
     if own_precip:
         summary["precipitation_station"] = precip_station
+    missing = _missing_last_year(span, since, now)
+    if missing is not None:
+        summary["missing"] = missing
+        _LOGGER.warning(
+            "Station %s: the archive has no values from %s to %s. MeteoSwiss adds the past year once a year (in 2026 in February); run the import again then",
+            station or precip_station, missing["from"][:10], missing["to"][:10],
+        )
 
     for key, (group, hourly, daily) in MEASUREMENTS.items():
         if not rows or group not in groups or key not in units:
@@ -285,6 +330,9 @@ async def async_import_history(
             continue
         statistic_id = f"{DOMAIN}:{statistic_prefix}_{suffix}"
         base = await _sum_before(hass, statistic_id, source[0]["start"])
+        stored = await _stored_in_gaps(hass, statistic_id, source, column)
+        if stored:
+            source = sorted([*source, *stored], key=lambda r: r["start"])
         stats = await hass.async_add_executor_job(_total_stats, source, column, base)
         if not stats:
             continue
